@@ -582,8 +582,16 @@ public class PlayerData extends DataChangeBase implements PlayerConstants, Profi
     }
 
     public void setPlayerVolume(float scale) {
+        if (scale == 0 && mPlayerVolume > 0) mPrefs.setProfileData("volume_before_mute", String.valueOf(mPlayerVolume));
         mPlayerVolume = scale;
         persistState();
+        com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy.changed();
+    }
+
+    public void mutePlayer(boolean mute) {
+        if (!mute && mAudioFormat.isDefault()) setFormat(getDefaultAudioFormat());
+        float saved = Helpers.parseFloat(mPrefs.getProfileData("volume_before_mute"));
+        setPlayerVolume(mute ? 0f : mPlayerVolume > 0 ? mPlayerVolume : saved > 0 ? saved : 1f);
     }
 
     public int getResizeMode() {

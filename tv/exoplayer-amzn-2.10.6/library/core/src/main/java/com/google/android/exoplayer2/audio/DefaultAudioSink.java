@@ -52,6 +52,10 @@ import java.util.Collections;
  * adjustment is not possible while using tunneling.
  */
 public final class DefaultAudioSink implements AudioSink {
+  public interface EncodedProcessor {
+    ByteBuffer prepareEncoded(ByteBuffer source, boolean enhanced);
+  }
+  private ByteBuffer encodedBuffer;
 
   /**
    * Thrown when the audio track has provided a spurious timestamp, if {@link
@@ -702,12 +706,24 @@ public final class DefaultAudioSink implements AudioSink {
       }
 
       inputBuffer = buffer;
+      encodedBuffer = null;
+      if (!configuration.isInputPcm && (configuration.outputEncoding == C.ENCODING_AC3
+          || configuration.outputEncoding == C.ENCODING_E_AC3)) {
+        for (AudioProcessor processor : audioProcessorChain.getAudioProcessors()) {
+          if (processor instanceof EncodedProcessor) {
+            encodedBuffer = ((EncodedProcessor) processor).prepareEncoded(buffer,
+                configuration.outputEncoding == C.ENCODING_E_AC3);
+            break;
+          }
+        }
+      }
     }
 
     if (configuration.processingEnabled) {
       processBuffers(presentationTimeUs);
     } else {
-      writeBuffer(inputBuffer, presentationTimeUs);
+      writeBuffer(encodedBuffer != null ? encodedBuffer : inputBuffer, presentationTimeUs);
+      if (encodedBuffer != null) inputBuffer.position(encodedBuffer.position());
     }
 
     if (!inputBuffer.hasRemaining()) {
@@ -831,6 +847,7 @@ public final class DefaultAudioSink implements AudioSink {
         writtenEncodedFrames += framesPerEncodedSample;
       }
       outputBuffer = null;
+      encodedBuffer = null;
     }
   }
 

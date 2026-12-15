@@ -31,9 +31,7 @@ public class ExoPlayerInitializer {
     private final int mMaxBufferBytes;
     private final PlayerData mPlayerData;
     private final PlayerTweaksData mPlayerTweaksData;
-    private VolumeBooster mVolumeBooster;
-    private float mVolumeBoost;
-    private SimpleExoPlayer mPlayer;
+    private com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomRenderersFactoryBase audioFactory;
     private static AudioAttributes sAudioAttributes;
 
     public ExoPlayerInitializer(Context context) {
@@ -75,9 +73,10 @@ public class ExoPlayerInitializer {
 
         setupAudioFocus(player);
 
-        setupVolumeBoost(player);
-
-        mPlayer = player;
+        if (renderersFactory instanceof com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomRenderersFactoryBase) {
+            audioFactory=(com.liskovsoft.smartyoutubetv2.common.exoplayer.versions.renderer.CustomRenderersFactoryBase)renderersFactory;
+        }
+        player.setVolume(0f);
 
         return player;
     }
@@ -148,15 +147,8 @@ public class ExoPlayerInitializer {
         return baseBuilder.createDefaultLoadControl();
     }
 
-    private void setupVolumeBoost(SimpleExoPlayer player) {
-        // 5.1 audio cannot be boosted (format isn't supported error)
-        // also, other 2.0 tracks in 5.1 group is already too loud. so cancel them too.
-        float volume = mPlayerTweaksData.isPlayerAutoVolumeEnabled() ? mPlayerData.getPlayerVolume() * 2.0f : mPlayerData.getPlayerVolume();
-        if (volume > 1f && Build.VERSION.SDK_INT >= 19) {
-            mVolumeBooster = new VolumeBooster(true, volume, player);
-            player.addAudioListener(mVolumeBooster);
-        }
-        mVolumeBoost = Math.max(volume, 1f);
+    public void setVolumeBoost(float volume,float gain) {
+        if (audioFactory!=null) audioFactory.setBoost(Math.max(volume,1f),gain);
     }
 
     /**
@@ -187,20 +179,11 @@ public class ExoPlayerInitializer {
     }
 
     public float getVolumeBoost() {
-        return mVolumeBoost;
+        return audioFactory==null ? 1f : audioFactory.getBoost();
     }
 
     public void release() {
-        if (mVolumeBooster != null) {
-            mVolumeBooster.release();
-        }
-
-        if (mPlayer != null && mVolumeBooster != null) {
-            mPlayer.removeAudioListener(mVolumeBooster);
-        }
-
-        mVolumeBooster = null;
-        mPlayer = null;
+        audioFactory=null;
     }
 
     private DrmSessionManager<FrameworkMediaCrypto> createDrmManager() {

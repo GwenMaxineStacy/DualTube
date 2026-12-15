@@ -38,7 +38,12 @@ final class Transcript {
         button(toolbar,label("Save SRT","保存 SRT"),() -> CaptionExport.choose(context));
         Button empty=button(panel,"",SourceTrack::retry);
         panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-        List<Cue> lines=new ArrayList<>();
+        class Rows extends AbstractList<Cue> {
+            List<Cue> items=Collections.emptyList();
+            public int size() { return items.size(); }
+            public Cue get(int index) { return items.get(index); }
+        }
+        Rows lines=new Rows();
         ArrayAdapter<Cue> adapter=new ArrayAdapter<Cue>(panel.getContext(),android.R.layout.simple_list_item_1,lines) {
             public View getView(int position, View recycled, ViewGroup parent) {
                 TextView row=(TextView)super.getView(position,recycled,parent);
@@ -75,13 +80,12 @@ final class Transcript {
             public void run() {
                 if (!dialog.isShowing()) return;
                 if (!Objects.equals(video,CaptionSession.videoId)) { dialog.dismiss(); return; }
-                lines.clear();
-                lines.addAll(CaptionSession.active() ? CaptionTranslator.cues : CaptionTranslator.raw);
+                lines.items=CaptionTranslator.transcript();
                 empty.setVisibility(lines.isEmpty() ? View.VISIBLE : View.GONE);
                 empty.setText(SourceTrack.state+" · "+label("Retry","重试"));
                 back.setEnabled(!follow[0]);
                 PlaybackView player=CaptionSession.playback.get();
-                int next=player==null ? -1 : Timeline.at(lines,player.getPositionMs());
+                int next=player==null ? -1 : CaptionTranslator.transcriptIndex(player.getPositionMs());
                 if (follow[0] && next>=0 && next!=current[0]) list.setSelection(Math.max(0,next-1));
                 current[0]=next;
                 adapter.notifyDataSetChanged();
@@ -107,11 +111,12 @@ final class Transcript {
         dialog.setOnDismissListener(ignored -> scope.cancel());
         String prompt="Summarize this video as concise Markdown study notes in "+prefs.getString("target","简体中文")+
                 ". No title. Use section headings, key ideas and examples.";
-        String data=TranslationRules.sample(TranslationRules.transcript(CaptionTranslator.raw));
-        String key=TextService.key("study",prompt,data);
         Runnable run=() -> {
             scope.cancel();
             answer.setText("…");
+            TextService.transcript(scope,CaptionTranslator.raw,true,data -> {
+            if (data==null) { answer.setText(label("Failed","生成失败")); return; }
+            String key=TextService.key("study",prompt,data);
             TextService.read(scope,key,hit -> {
                 if (hit!=null) { render(answer,hit); return; }
                 TextService.request(scope,1,prompt,data,data.length(),partial -> render(answer,partial),(code,value) -> {
@@ -121,6 +126,7 @@ final class Transcript {
                         render(answer,value);
                     }
                 });
+            });
             });
         };
         dialog.getButton(-3).setOnClickListener(view -> run.run());

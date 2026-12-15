@@ -485,7 +485,7 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         DefaultRenderersFactory renderersFactory = new CustomOverridesRenderersFactory(getContext());
         mPlayer = mPlayerInitializer.createPlayer(getContext(), renderersFactory, trackSelector);
 
-        mExoPlayerController.setPlayer(mPlayer);
+        mExoPlayerController.setPlayer(mPlayer,mPlayerInitializer,false);
     }
 
     private void createPlayerGlue() {
@@ -1211,6 +1211,12 @@ public class PlaybackFragment extends SeekModePlaybackFragment implements Playba
         if (activity != null) {
             activity.finishReally();
         }
+    }
+
+    @Override
+    public boolean captionsUnobstructed() {
+        return isResumed() && !isOverlayShown() && getActivity()!=null && getActivity().hasWindowFocus()
+                && (android.os.Build.VERSION.SDK_INT<24 || !getActivity().isInPictureInPictureMode());
     }
 
     @Override

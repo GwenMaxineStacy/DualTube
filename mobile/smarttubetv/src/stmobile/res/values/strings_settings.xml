@@ -29,6 +29,8 @@
     <string name="mobile_settings_group_video">Video and audio</string>
     <string name="mobile_settings_group_other">Other</string>
     <string name="mobile_settings_general">General</string>
+    <string name="launcher_black">Black launcher icon background</string>
+    <string name="launcher_black_summary">Turn off for a transparent background. Your launcher may take a moment to refresh.</string>
     <string name="mobile_settings_general_summary">Theme, language, start screen</string>
     <string name="mobile_settings_general_summary_value">%1$s theme, language, start screen</string>
     <string name="mobile_settings_theme_system_short">System</string>

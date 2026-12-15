@@ -1,5 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.util.Pair;
@@ -157,6 +159,19 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
     private void appendMasterVolumeCategory(AppDialogPresenter settingsPresenter) {
         OptionCategory category = AppDialogUtil.createAudioVolumeCategory(getContext());
         settingsPresenter.appendCategory(category);
+        settingsPresenter.appendSingleSwitch(UiOptionItem.from("跨视频响度平衡",
+                item -> mPlayerTweaksData.setPlayerAutoVolumeEnabled(item.isSelected()), mPlayerTweaksData.isPlayerAutoVolumeEnabled()));
+        List<OptionItem> targets=new ArrayList<>();
+        for (int target : AudioPolicy.TARGETS) {
+            targets.add(UiOptionItem.from(target+" LUFS",item -> AudioPolicy.setTarget(target),AudioPolicy.target()==target));
+        }
+        settingsPresenter.appendRadioCategory("目标响度",targets);
+        List<OptionItem> modes = new ArrayList<>();
+        for (int index=0; index<AudioPolicy.MODES.length; index++) {
+            int mode=index;
+            modes.add(UiOptionItem.from(AudioPolicy.MODES[index], item -> AudioPolicy.setMode(mode), AudioPolicy.mode()==mode));
+        }
+        settingsPresenter.appendRadioCategory("音轨自动选择", modes);
     }
 
     private void appendSeekingPreviewCategory(AppDialogPresenter settingsPresenter) {
@@ -364,10 +379,6 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
         options.add(UiOptionItem.from(getContext().getString(R.string.player_audio_focus),
                 option -> mPlayerTweaksData.setAudioFocusEnabled(option.isSelected()),
                 mPlayerTweaksData.isAudioFocusEnabled()));
-
-        options.add(UiOptionItem.from(getContext().getString(R.string.player_auto_volume),
-                option -> mPlayerTweaksData.setPlayerAutoVolumeEnabled(option.isSelected()),
-                mPlayerTweaksData.isPlayerAutoVolumeEnabled()));
 
         options.add(UiOptionItem.from(getContext().getString(R.string.player_time_stretching),
                 getContext().getString(R.string.player_time_stretching_desc),

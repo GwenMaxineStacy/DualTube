@@ -62,7 +62,7 @@ public final class AudioLoudness {
                 Float db = format.getLoudnessDb();
                 String mimeType = format.getMimeType();
                 if (isUsable(db) && format.getITag() != null && mimeType != null && mimeType.startsWith("audio/")) {
-                    formats.add(new Entry(format.getITag(), format.isDrc(), format.getLanguage(), db));
+                    formats.add(new Entry(format.getITag() + (format.isVb() ? "-vb" : ""), format.isDrc(), format.getLanguage(), db));
                 }
             }
         }
@@ -72,12 +72,8 @@ public final class AudioLoudness {
                 : new AudioLoudness(trackDb, formats.isEmpty() ? Collections.emptyList() : formats);
     }
 
-    /** YouTube's rule: attenuate by the excess over the target, never amplify. Unknown is unity. */
     public static float gain(@Nullable Float db) {
-        if (!isUsable(db) || db <= 0) {
-            return 1f;
-        }
-        return (float) Math.pow(10, -db / 20.0);
+        return com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy.gain(db);
     }
 
     /**
@@ -85,9 +81,7 @@ public final class AudioLoudness {
      * DASH manifest writes ("251", or "251-drc" for the stable-volume variant), {@code label} the
      * display language the manifest writes for a dub ("es (dubbed-auto)") and {@code language} its
      * code. Falls back to the answer's track value when the format cannot be told apart (HLS, a
-     * progressive stream, an itag shared by dubs with different values). The SABR experiment's
-     * formats carry the bare itag for both variants, so its stable-volume track is read as the
-     * regular one (they differ by about 0.4-2 dB).
+     * progressive stream, an itag shared by dubs with different values).
      */
     @Nullable
     public Float dbFor(@Nullable String formatId, @Nullable String label, @Nullable String language) {

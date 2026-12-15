@@ -1,5 +1,7 @@
 package com.newtube.mobile.ui.settings;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
+
 import android.content.Context;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -253,6 +255,12 @@ final class PlayerPages {
                 context.getString(R.string.mobile_settings_loudness_summary),
                 tweaks::isPlayerAutoVolumeEnabled, tweaks::setPlayerAutoVolumeEnabled));
         rows.add(playerVolume(context, playerData));
+        SettingsRow.Choice<Integer> target=SettingsRow.choice("目标响度");
+        for (int value : AudioPolicy.TARGETS) target.option(value+" LUFS",value);
+        rows.add(target.bind(AudioPolicy::target,AudioPolicy::setTarget));
+        SettingsRow.Choice<Integer> audioMode=SettingsRow.choice("音轨自动选择");
+        for (int index=0;index<AudioPolicy.MODES.length;index++) audioMode.option(AudioPolicy.MODES[index],index);
+        rows.add(audioMode.bind(AudioPolicy::mode,AudioPolicy::setMode));
 
         rows.add(SettingsRow.note(context.getString(R.string.mobile_settings_quality_data_saver_note)));
 

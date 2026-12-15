@@ -3,6 +3,7 @@ package com.liskovsoft.smartyoutubetv2.common.exoplayer.selector;
 import android.content.Context;
 import android.os.Build;
 import android.text.TextUtils;
+import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
 import android.util.Pair;
 
 import com.google.android.exoplayer2.Format;
@@ -475,6 +476,20 @@ public class TrackSelectorManager implements TrackSelectorCallback {
             MediaTrack tmpResult = null;
 
             MediaTrack[][] mediaTracks = filterByLanguage(renderer.mediaTracks, originTrack);
+            boolean manualAudio = originTrack instanceof AudioTrack && !originTrack.isPreset &&
+                    (originTrack.groupIndex >= 0 || !TextUtils.isEmpty(originTrack.format.id));
+            if (manualAudio) {
+                for (MediaTrack[] group : mediaTracks) {
+                    if (group == null) continue;
+                    for (MediaTrack track : group) {
+                        if (track == originTrack) return track;
+                        if (track != null && track.format != null && !TextUtils.isEmpty(originTrack.format.id)
+                                && originTrack.format.id.equals(track.format.id)
+                                && TextUtils.equals(originTrack.format.language, track.format.language)
+                                && !hasPlaybackGlitch(track)) return track;
+                    }
+                }
+            }
 
             outerloop:
             for (int groupIndex = 0; groupIndex < mediaTracks.length; groupIndex++) {
@@ -552,6 +567,22 @@ public class TrackSelectorManager implements TrackSelectorCallback {
             // Fix muted audio/video on stream with higher bitrate than the target
             if ((result instanceof AudioTrack || result instanceof VideoTrack) && result.isEmpty() && tmpResult != null) {
                 result = tmpResult;
+            }
+            if (result instanceof AudioTrack && result.format != null && !manualAudio) {
+                int mode = AudioPolicy.mode();
+                for (MediaTrack[] group : mediaTracks) {
+                    if (group == null) continue;
+                    for (MediaTrack track : group) {
+                        if (track == null || track.format == null || hasPlaybackGlitch(track)) continue;
+                        Format candidate = track.format;
+                        Format current = result.format;
+                        if (candidate.channelCount != current.channelCount ||
+                                !TextUtils.equals(candidate.language, current.language) ||
+                                TrackSelectorUtil.isDrc(candidate) != TrackSelectorUtil.isDrc(current)) continue;
+                        if (AudioPolicy.prefer(mode, candidate.id, candidate.codecs, candidate.bitrate,
+                                current.id, current.codecs, current.bitrate)) result = track;
+                    }
+                }
             }
         }
 
@@ -826,6 +857,7 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         String hdrTag = TrackSelectorUtil.isHdrFormat(format) ? "hdr" : "";
 
         String formatId = format.width + format.height + format.frameRate + format.sampleMimeType + hdrTag + format.language;
+        if (mediaTrack instanceof AudioTrack) formatId += "/" + format.channelCount + "/" + format.id;
 
         Integer bitrate = mBlacklist.get(formatId);
 

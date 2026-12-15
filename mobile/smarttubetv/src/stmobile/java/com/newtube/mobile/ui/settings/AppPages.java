@@ -1,6 +1,8 @@
 package com.newtube.mobile.ui.settings;
 
 import android.content.Context;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
 
 import androidx.annotation.NonNull;
 
@@ -65,6 +67,14 @@ final class AppPages {
                 ThemeMode::isPureBlack, on -> ThemeMode.setPureBlack(context, on))
                 .enabledWhen(() -> ThemeMode.get() != ThemeMode.LIGHT));
 
+        PackageManager manager = context.getPackageManager();
+        ComponentName transparent = new ComponentName(context, "com.newtube.mobile.TransparentLauncher");
+        ComponentName black = new ComponentName(context, "com.newtube.mobile.BlackLauncher");
+        rows.add(SettingsRow.toggle(context.getString(R.string.launcher_black),
+                context.getString(R.string.launcher_black_summary),
+                () -> manager.getComponentEnabledSetting(black) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                on -> switchLauncher(manager, on ? black : transparent, on ? transparent : black)));
+
         LanguageSettingsPresenter language = LanguageSettingsPresenter.instance(context);
         rows.add(SettingsRow.fromRadio(language.createLanguageCategory(),
                 context.getString(R.string.mobile_settings_language)).needsRestart());
@@ -84,6 +94,18 @@ final class AppPages {
                 generalData::is24HourLocaleEnabled, generalData::set24HourLocaleEnabled).needsRestart());
 
         return new SettingsPages.Page(context.getString(R.string.mobile_settings_general), rows);
+    }
+
+    private static void switchLauncher(PackageManager manager, ComponentName enable, ComponentName disable) {
+        int flags = PackageManager.DONT_KILL_APP;
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            manager.setComponentEnabledSettings(Arrays.asList(
+                    new PackageManager.ComponentEnabledSetting(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags),
+                    new PackageManager.ComponentEnabledSetting(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags)));
+        } else {
+            manager.setComponentEnabledSetting(enable, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, flags);
+            manager.setComponentEnabledSetting(disable, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, flags);
+        }
     }
 
     /** The tab NewTube opens on: the enabled sections, then pinned channels and playlists. */

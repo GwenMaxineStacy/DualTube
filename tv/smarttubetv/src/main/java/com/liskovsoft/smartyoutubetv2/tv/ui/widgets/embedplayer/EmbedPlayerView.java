@@ -559,7 +559,7 @@ public class EmbedPlayerView extends PlayerView implements PlaybackView {
         mPlayer.setPlayWhenReady(true);
         //mPlayer.setRepeatMode(Player.REPEAT_MODE_ONE);
 
-        mExoPlayerController.setPlayer(mPlayer);
+        mExoPlayerController.setPlayer(mPlayer,mPlayerInitializer,true);
         mExoPlayerController.selectFormat(mQuality == QUALITY_LOW ? FormatItem.VIDEO_SUB_SD_AVC_30 : FormatItem.VIDEO_SD_AVC_30);
         // Don't use subs! Not efficient. High cpu load. Cause input lags.
         mExoPlayerController.selectFormat(FormatItem.SUBTITLE_NONE);
@@ -616,7 +616,7 @@ public class EmbedPlayerView extends PlayerView implements PlaybackView {
         mIsMute = mute;
 
         if (mExoPlayerController != null) {
-            mExoPlayerController.setVolume(mute ? 0 : 1f);
+            mExoPlayerController.setVolume(mute ? 0 : com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(getContext()).getPlayerVolume());
         }
     }
 

@@ -20,7 +20,14 @@ final class TranslationCache {
     private int writes;
 
     TranslationCache(File root) {
+        this(root,null);
+    }
+
+    TranslationCache(File root, File legacy) {
         directory = new File(root, "caption-responses-v2");
+        if (legacy!=null && !directory.exists()) {
+            new File(legacy,directory.getName()).renameTo(directory);
+        }
         prune();
     }
 

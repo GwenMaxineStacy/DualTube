@@ -342,10 +342,8 @@ public class Utils {
             return;
         }
 
-        int volume = getGlobalVolume(context);
-        setGlobalVolume(context, volume > 50 ? volume - 10 : volume + 10);
-        sGlobalVolumeFixed = volume == getGlobalVolume(context);
-        setGlobalVolume(context, volume);
+        AudioManager manager=(AudioManager)context.getSystemService(GLOBAL_VOLUME_SERVICE);
+        sGlobalVolumeFixed=manager==null || (android.os.Build.VERSION.SDK_INT>=21 && manager.isVolumeFixed());
     }
 
     /**

@@ -18,7 +18,8 @@ final class TranslationSession {
     final boolean recut = prefs.getBoolean("recut",true);
     final int count = prefs.getInt("batch",4), limit = prefs.getInt("characters",1000);
     final TextService.Scope scope;
-    final String transcript, identity, language;
+    final String identity, language;
+    private final List<Cue> track;
     final boolean sameLanguage;
     final Segmentation optimizer;
     private final Glossary glossary;
@@ -30,8 +31,9 @@ final class TranslationSession {
         this.language = language;
         sameLanguage = TranslationRules.same(language,target);
         optimizer = new Segmentation(language);
-        transcript = TranslationRules.transcript(track);
-        identity = TranslationRules.identity(transcript);
+        this.track=track;
+        identity = track instanceof CueStore ? ((CueStore)track).identity :
+                TranslationRules.identity(TranslationRules.transcript(track));
         glossary = new Glossary(prefs.getString("terms",""),target,CaptionSession.videoId);
         metadata(video);
     }
@@ -54,7 +56,13 @@ final class TranslationSession {
             return;
         }
         String task = "In "+target+", give a short context note for a subtitle translator. Identify the topic, names, speakers and ambiguous terms in 100 words.";
-        String data=title+"\n"+description+"\n"+transcript;
+        TextService.transcript(scope,track,false,transcript -> {
+            if (transcript==null) { done.run(); return; }
+            summarize(task,title+"\n"+description+"\n"+transcript,done);
+        });
+    }
+
+    private void summarize(String task,String data,Runnable done) {
         String key = TextService.key("summary",task,data);
         TextService.read(scope,key,hit -> {
             if (hit!=null) {

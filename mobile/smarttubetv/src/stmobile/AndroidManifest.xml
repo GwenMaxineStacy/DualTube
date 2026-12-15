@@ -8,11 +8,6 @@
       both declare it required=true; tools:replace forces the merged value false).
     * android.hardware.touchscreen -> required (TV manifest declares it false).
 
-  SplashActivity already carries the normal LAUNCHER category in the main manifest,
-  so no launcher changes are needed here - it routes via SplashPresenter ->
-  ViewManager.startView(BrowseView.class)/startDefaultView(), both of which are
-  re-pointed at the touch Home screen below (see MobileMainApplication).
-
   Wave 1 vertical slice: override the Application class to MobileMainApplication
   (re-points just the BrowseView mapping + root activity at the touch shell; every
   other TV View->Activity mapping from MainApplication.setupViewManager() is left

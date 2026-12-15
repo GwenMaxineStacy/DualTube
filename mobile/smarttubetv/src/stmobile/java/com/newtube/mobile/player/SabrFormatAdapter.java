@@ -62,7 +62,7 @@ final class SabrFormatAdapter {
                 video = true;
             }
             tracks.add(new SabrStreamInfo.Track(format.build(), modified, candidate.getXtags(),
-                    candidate.getAudioTrackId(), candidate.isDrc()));
+                    candidate.getAudioTrackId(), candidate.isDrc(), candidate.isVb()));
         }
         if (!audio || !video) throw new IllegalArgumentException("No complete supported SABR A/V selection");
         MediaItemFormatInfo.ClientInfo client = info.getClientInfo();

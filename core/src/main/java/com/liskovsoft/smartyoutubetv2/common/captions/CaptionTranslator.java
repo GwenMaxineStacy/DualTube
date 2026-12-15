@@ -32,11 +32,130 @@ public final class CaptionTranslator {
     static String language = "";
     static List<Cue> raw = Collections.emptyList();
     static List<Cue> cues = Collections.emptyList();
+    private static List<Cue> window = Collections.emptyList();
+    private static int page = -1, offset;
+    private static final java.util.concurrent.Executor pages = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static boolean loading;
+
+    private static void clearWindow() {
+        page=-1;
+        offset=0;
+        window=cues=Collections.emptyList();
+    }
+
+    static List<Cue> transcript() {
+        if (!CaptionSession.active() || window.isEmpty()) return raw;
+        List<Cue> active=new ArrayList<>(cues);
+        if (!(raw instanceof CueStore)) return active;
+        return ((CueStore)raw).transcript(offset,offset+window.size(),active);
+    }
+
+    static int transcriptIndex(long time) {
+        if (!CaptionSession.active() || window.isEmpty()) return Timeline.at(raw,time);
+        int index=Timeline.at(cues,time);
+        return index<0 ? -1 : offset+index;
+    }
+
+    private static void follow(long time) {
+        if (loading || raw.isEmpty()) return;
+        if (!(raw instanceof CueStore)) {
+            if (page<0) install(0,0,raw);
+            return;
+        }
+        CueStore store=(CueStore)raw;
+        int target=store.page(time);
+        if (target==page) return;
+        int first=store.first(target-1), end=store.first(target+CueStore.WINDOW-1);
+        List<Cue> previousWindow=window;
+        int oldOffset=offset;
+        loading=true;
+        pages.execute(() -> {
+            List<Cue> loaded;
+            try {
+                loaded=store.window(first,end,previousWindow,oldOffset);
+            } catch (IllegalStateException failure) {
+                loaded=Collections.emptyList();
+            }
+            List<Cue> result=loaded;
+            main.post(() -> {
+                loading=false;
+                if (raw!=store || previousWindow!=window || !CaptionSession.active()) return;
+                if (result.isEmpty()) {
+                    cancel();
+                    CaptionExport.cancel();
+                    CueStore.release(raw);
+                    raw=Collections.emptyList();
+                    session=null;
+                    trackKey=null;
+                    processed.clear();
+                    localFallbacks.clear();
+                    ready.clear();
+                    clearWindow();
+                    SourceTrack.retry();
+                    return;
+                }
+                PlaybackView player=CaptionSession.playback.get();
+                if (player!=null && store.page(player.getPositionMs())==target) install(target,first,result);
+                tick();
+            });
+        });
+    }
+
+    private static void install(int target,int first,List<Cue> lines) {
+        List<Cue> next=new ArrayList<>();
+        if (session.sameLanguage && !original() || !CaptionSettings.configured() || original() && !prefs.getBoolean("punctuate",false)) {
+            next=preSegmented ? new ArrayList<>(lines) : session.optimizer.optimize(lines);
+            if (session.sameLanguage && !original()) for (Cue item:next) item.translated=item.text;
+        } else {
+            Set<Cue> keep=new HashSet<>(lines);
+            processed.retainAll(keep);
+            localFallbacks.retainAll(keep);
+            int left=Math.max(first,offset),right=Math.min(first+lines.size(),offset+window.size());
+            if (left<right) {
+                next.addAll(lines.subList(0,left-first));
+                long start=lines.get(left-first).start,end=lines.get(right-first-1).end;
+                for (Cue cue:cues) if (cue.start>=start && cue.start<end) next.add(cue);
+                next.addAll(lines.subList(right-first,lines.size()));
+                for (Map.Entry<Cue,Long> entry:retry.entrySet()) {
+                    if (entry.getValue()==Long.MAX_VALUE && (entry.getKey().start<start || entry.getKey().start>=end)) {
+                        cancel();
+                        break;
+                    }
+                }
+            } else {
+                if (!window.isEmpty()) cancel();
+                next.addAll(lines);
+            }
+            Set<Cue> active=new HashSet<>(next);
+            ready.retainAll(active);
+            retry.keySet().retainAll(active);
+            if (preSegmented) ready.addAll(next);
+        }
+        window=lines;
+        cues=next;
+        offset=first;
+        page=target;
+    }
     static String summary = "";
     private static boolean summarizing, splitting, wasPlaying;
     static boolean preSegmented;
     private static long summaryRetry, resumed;
     private static TranslationSession session;
+    private static WaitingNotice waiting = new WaitingNotice();
+
+    static final class WaitingNotice {
+        private long until = -1;
+        private Cue first;
+
+        boolean show(Cue pending, long now) {
+            if (until < 0 && pending != null) {
+                first = pending;
+                until = now + 1500;
+            }
+            if (first != pending || now >= until) first = null;
+            return first != null;
+        }
+    }
     private static String trackKey;
     private static final java.util.concurrent.atomic.AtomicLong requestId = new java.util.concurrent.atomic.AtomicLong();
     private static long previous = -1;
@@ -61,14 +180,14 @@ public final class CaptionTranslator {
         processed.clear();
         localFallbacks.clear();
         ready.clear();
-        cues = new ArrayList<>(raw);
-        for (Cue line : raw) line.translated = null;
+        clearWindow();
         summary = "";
         CaptionOverlay.restyle();
         tick();
     }
 
     static void reset() {
+        waiting = new WaitingNotice();
         CaptionExport.cancel();
         cancel();
         session = null;
@@ -77,7 +196,9 @@ public final class CaptionTranslator {
         language = "";
         preSegmented = false;
         SourceTrack.reset();
-        raw = cues = Collections.emptyList();
+        CueStore.release(raw);
+        raw = Collections.emptyList();
+        clearWindow();
         summary = "";
         processed.clear();
         localFallbacks.clear();
@@ -93,6 +214,7 @@ public final class CaptionTranslator {
     }
 
     static void toggle() {
+        waiting.show(null, 0);
         revision++;
         if (!CaptionSession.active()) CaptionExport.cancelTranslation();
         processed.removeAll(localFallbacks);
@@ -111,6 +233,7 @@ public final class CaptionTranslator {
 
     public static void seek() {
         if (!CaptionSession.active()) return;
+        if (session!=null) cancel();
         previous=-1;
         settled=SystemClock.uptimeMillis()+200;
         main.removeCallbacks(refresh);
@@ -174,8 +297,8 @@ public final class CaptionTranslator {
                 String body = snapshot.string();
                 SourceTrack source = SourceTrack.parse(url,body);
                 main.post(() -> {
-                    if (version != revision || serial!=requestId.get() || !CaptionSession.active()) return;
-                    if (raw.isEmpty()) SourceTrack.observe(source);
+                    if (version==revision && serial==requestId.get() && CaptionSession.active() && raw.isEmpty()) SourceTrack.observe(source);
+                    else CueStore.release(source.lines);
                 });
             } catch (java.io.IOException | RuntimeException ignored) {
                 main.post(() -> { if (version==revision && serial==requestId.get() && raw.isEmpty()) SourceTrack.retry(); });
@@ -186,16 +309,20 @@ public final class CaptionTranslator {
     }
 
     static void accept(SourceTrack source) {
-        if (!source.current() || source.lines.isEmpty() || source.key.equals(trackKey)) return;
+        if (!source.current() || source.lines.isEmpty() || source.key.equals(trackKey)) {
+            if (source.lines!=raw) CueStore.release(source.lines);
+            return;
+        }
         CaptionExport.cancel();
         cancel();
         trackKey=source.key;
         language=source.language;
+        CueStore.release(raw);
         raw=source.lines;
         preSegmented=source.animated;
         session=null;
         summaryRetry=0;
-        cues=new ArrayList<>(raw);
+        clearWindow();
         processed.clear();
         localFallbacks.clear();
         ready.clear();
@@ -254,24 +381,22 @@ public final class CaptionTranslator {
             settled = now+200;
         }
         previous = time;
-        int index = Timeline.at(cues,time);
         if (session==null && !raw.isEmpty()) {
             session=new TranslationSession(TextService.playback,language,raw,player.getVideo());
-            if (session.sameLanguage && !original() || !CaptionSettings.configured() || original() && !prefs.getBoolean("punctuate",false)) {
-                cues=preSegmented ? new ArrayList<>(raw) : session.optimizer.optimize(raw);
-                if (session.sameLanguage && !original()) for (Cue item : cues) item.translated=item.text;
-                index=Timeline.at(cues,time);
-            }
         }
+        follow(time);
+        int index = Timeline.at(cues,time);
         Cue current = index < 0 ? new Cue(time,time+1,raw.isEmpty() ? fallback : "") : cues.get(index);
         if (attached) {
             boolean pending=index>=0 && current.translated==null && !original() && CaptionSettings.configured();
             String message=raw.isEmpty() && fallback.isEmpty() ? SourceTrack.message(now) : "";
-            String translated=!message.isEmpty() ? message : pending ? TextService.message(retry.containsKey(current) && retry.get(current)!=Long.MAX_VALUE) : translation(current);
-            pending|=!message.isEmpty();
-            CaptionOverlay.show(source(current),translated,pending,player.isControlsShown());
+            boolean obscured = !player.captionsUnobstructed();
+            boolean notice = waiting.show(pending && !obscured && CaptionOverlay.hostVisible() ? current : null, now);
+            if (notice) message = TextService.message(retry.containsKey(current) && retry.get(current) != Long.MAX_VALUE);
+            CaptionOverlay.show(pending ? current.text : source(current), message.isEmpty() ? translation(current) : message,
+                    pending || !message.isEmpty(), obscured);
         }
-        if (now>=settled && session!=null && CaptionSettings.configured() && !TextService.blocked()
+        if (now>=settled && session!=null && !loading && !window.isEmpty() && CaptionSettings.configured() && !TextService.blocked()
                 && (original() ? prefs.getBoolean("punctuate",false) : !session.sameLanguage)) {
             float speed = Math.min(4,Math.max(1,player.getSpeed()));
             Video video = player.getVideo();
@@ -284,31 +409,19 @@ public final class CaptionTranslator {
                     summaryRetry=SystemClock.uptimeMillis()+10000;
                 });
             }
-            if (preSegmented) {
-                if (ready.isEmpty()) ready.addAll(raw);
-            } else if (!splitting) segment(time,speed);
+            if (!preSegmented && !splitting) segment(time,speed);
             if (!original()) translate(time,speed);
         }
         if (!raw.isEmpty() || attached) main.postDelayed(refresh,150);
     }
 
     private static void segment(long time, float speed) {
-        long window = (long)(60000*speed);
-        List<Cue> chunk = new ArrayList<>();
-        for (Cue item : raw) {
-            if (item.start < time-10000) continue;
-            if (chunk.isEmpty() && item.start > time+window) break;
-            if (processed.contains(item)) {
-                if (!chunk.isEmpty()) break;
-                continue;
-            }
-            if (!chunk.isEmpty() && item.start >= chunk.get(0).start+window) break;
-            chunk.add(item);
-        }
+        List<Cue> chunk = Timeline.nextChunk(window,processed,time,speed);
         if (chunk.isEmpty()) return;
         splitting = true;
         session.segment(chunk,original() || session.recut,chunk.get(0).start<=time+1000 ? 0 : 2,(output,failed) -> {
             splitting = false;
+            if (!window.contains(chunk.get(0))) return;
             processed.addAll(chunk);
             if (failed) localFallbacks.addAll(chunk);
             long start=chunk.get(0).start, end=chunk.get(chunk.size()-1).end;

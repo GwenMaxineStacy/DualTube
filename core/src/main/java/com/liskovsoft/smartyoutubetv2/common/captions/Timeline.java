@@ -7,6 +7,22 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class Timeline {
+    static int boundary(List<Cue> source, int start, int width) {
+        return CueStore.boundary(source,start,width);
+    }
+
+    static List<Cue> nextChunk(List<Cue> source, java.util.Set<Cue> processed, long time, float speed) {
+        for (int start=0; start<source.size();) {
+            Cue first=source.get(start);
+            if (first.start>time+60000*speed) break;
+            int end=boundary(source,start,60000);
+            if (source.get(end-1).end>time && !processed.contains(first)) {
+                return source.subList(start,end);
+            }
+            start=end;
+        }
+        return java.util.Collections.emptyList();
+    }
     static final class Cue {
         final long start, end;
         final String text;

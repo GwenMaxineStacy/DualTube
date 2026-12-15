@@ -365,10 +365,8 @@ public class Utils {
             return;
         }
 
-        int volume = getGlobalVolume(context);
-        setGlobalVolume(context, volume > 50 ? volume - 10 : volume + 10);
-        sGlobalVolumeFixed = volume == getGlobalVolume(context);
-        setGlobalVolume(context, volume);
+        AudioManager manager=(AudioManager)context.getSystemService(GLOBAL_VOLUME_SERVICE);
+        sGlobalVolumeFixed=manager==null || manager.isVolumeFixed();
     }
 
     /**

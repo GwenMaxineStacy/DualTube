@@ -11,7 +11,10 @@ import static com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings.*;
 
 final class CaptionExport {
     private static CaptionExport active;
-    private final List<Cue> source=new ArrayList<>(), output=new ArrayList<>();
+    private final List<Cue> source=CaptionTranslator.raw, output=new ArrayList<>();
+    private static final java.util.concurrent.Executor files=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private File pending;
+    private int position,number;
     private final TranslationSession session;
     private final AlertDialog dialog;
     private final int mode;
@@ -54,12 +57,13 @@ final class CaptionExport {
 
     private CaptionExport(Context context,int mode) {
         this.mode=mode;
-        for (Cue line : CaptionTranslator.raw) source.add(new Cue(line.start,line.end,line.text));
         PlaybackView player=CaptionSession.playback.get();
         session=new TranslationSession(new TextService.Scope(),CaptionTranslator.language,source,player==null ? null : player.getVideo());
         dialog=new AlertDialog.Builder(context).setTitle("SRT").setMessage("…").setNegativeButton(android.R.string.cancel,null).create();
         dialog.setOnDismissListener(ignored -> {
             session.cancel();
+            File discarded=pending;
+            if (discarded!=null) files.execute(discarded::delete);
             if (active==this) active=null;
         });
     }
@@ -67,10 +71,11 @@ final class CaptionExport {
     private void start() {
         active=this;
         dialog.show();
-        if (mode==0) {
-            output.addAll(source);
-            save();
-        } else session.summarize(this::segment);
+        try {
+            pending=File.createTempFile("subtitles-", ".part",dialog.getContext().getCacheDir());
+        } catch (IOException failure) { fail(); return; }
+        if (mode==0) segment();
+        else session.summarize(this::segment);
     }
 
     private boolean valid() {
@@ -83,29 +88,31 @@ final class CaptionExport {
     }
 
     static int boundary(List<Cue> source, int start, int width) {
-        int end=start+1;
-        while (end<source.size() && source.get(end).start-source.get(start).start<width) end++;
-        return end;
+        return Timeline.boundary(source,start,width);
     }
 
     private void segment() {
         if (!valid()) return;
-        if (cursor>=source.size()) {
-            if (!Segmentation.covers(source,output)) { fail(); return; }
-            cursor=0;
-            translate();
-            return;
-        }
-        if (CaptionTranslator.preSegmented) {
-            output.addAll(source);
-            cursor=source.size();
-            segment();
-            return;
-        }
-        dialog.setMessage(label("Segmenting · ","断句中 · ")+cursor+"/"+source.size());
-        int end=boundary(source,cursor,60000);
-        List<Cue> chunk=source.subList(cursor,end);
-        cursor=end;
+        if (position>=source.size()) { save(); return; }
+        dialog.setMessage(label("Processing · ","处理中 · ")+position+"/"+source.size());
+        android.view.View view=dialog.getWindow().getDecorView();
+        int start=position;
+        files.execute(() -> {
+            try {
+                int end=boundary(source,start,60000);
+                List<Cue> chunk=new ArrayList<>();
+                for (Cue line:source.subList(start,end)) chunk.add(new Cue(line.start,line.end,line.text));
+                view.post(() -> {
+                    if (!valid()) return;
+                    position=end;
+                    process(chunk);
+                });
+            } catch (IllegalStateException missing) { view.post(() -> { if (valid()) fail(); }); }
+        });
+    }
+
+    private void process(List<Cue> chunk) {
+        if (mode==0 || CaptionTranslator.preSegmented) { append(chunk,chunk); return; }
         session.segment(chunk,session.recut,3,(lines,failed) -> {
             if (!valid()) return;
             if ((failed || !Segmentation.covers(chunk,lines)) && boundary(chunk,0,30000)<chunk.size()) {
@@ -132,13 +139,33 @@ final class CaptionExport {
 
     private void append(List<Cue> chunk,List<Cue> result) {
         output.addAll(Segmentation.covers(chunk,result) && Segmentation.retainsWords(chunk,result) ? result : chunk);
-        dialog.getWindow().getDecorView().post(this::segment);
+        cursor=completed=0;
+        if (mode==0) flush();
+        else translate();
+    }
+
+    private void flush() {
+        File file=pending;
+        android.view.View view=dialog.getWindow().getDecorView();
+        files.execute(() -> {
+            try (Writer writer=new BufferedWriter(new OutputStreamWriter(new FileOutputStream(file,true),"UTF-8"))) {
+                number=writeRows(writer,output,mode,below,number);
+            } catch (IOException error) {
+                view.post(() -> { if (valid()) fail(); });
+                return;
+            }
+            view.post(() -> {
+                if (!valid()) return;
+                output.clear();
+                segment();
+            });
+        });
     }
 
     private void translate() {
         if (!valid()) return;
-        dialog.setMessage(label("Translating · ","翻译中 · ")+completed+"/"+output.size());
-        if (completed==output.size()) { save(); return; }
+        dialog.setMessage(label("Translating · ","翻译中 · ")+position+"/"+source.size());
+        if (completed==output.size()) { flush(); return; }
         while (running<2 && cursor<output.size()) {
             List<Cue> batch=new ArrayList<>();
             int chars=0;
@@ -174,30 +201,50 @@ final class CaptionExport {
 
     static String srt(List<Cue> lines,int mode,boolean below) {
         StringBuilder result=new StringBuilder();
-        int number=0;
+        try {
+            writeRows(result,lines,mode,below,0);
+            return result.toString();
+        } catch (IOException missing) { return ""; }
+    }
+
+    static int writeRows(Appendable result,List<Cue> lines,int mode,boolean below,int number) throws IOException {
         for (Cue line : lines) {
-            if (mode!=0 && (line.translated==null || line.translated.trim().isEmpty())) return "";
+            if (mode!=0 && (line.translated==null || line.translated.trim().isEmpty())) throw new IOException();
             String text=mode==0 ? line.text : mode==1 ? line.translated : below ? line.text+"\n"+line.translated : line.translated+"\n"+line.text;
             text=text.replaceAll("(?m)^[ \\t]+|[ \\t]+$","").replaceAll("[\\r\\n]+","\n").trim();
             if (text.isEmpty()) continue;
             long start=Math.max(0,line.start);
             if (number>0) result.append("\n\n");
-            result.append(++number).append('\n').append(Timeline.clock(start)).append(" --> ")
+            result.append(String.valueOf(++number)).append('\n').append(Timeline.clock(start)).append(" --> ")
                     .append(Timeline.clock(Math.max(start+1,line.end))).append('\n').append(text);
         }
-        return result.toString();
+        return number;
     }
 
     private void save() {
-        String text=srt(output,mode,below);
-        if (text.isEmpty()) { fail(); return; }
+        if (number==0) { fail(); return; }
+        File finished=pending;
+        pending=null;
         Context context=dialog.getContext();
         String name=filename(session.title,video,new String[]{"original","translated","bilingual"}[mode]);
         dialog.dismiss();
-        write(context,name,text,"application/x-subrip");
+        write(context,name,null,"application/x-subrip",finished);
     }
 
     static void write(Context context,String name,String text,String mime) {
+        write(context,name,text,mime,null);
+    }
+
+    private static void copy(OutputStream stream,String text,File file) throws IOException {
+        if (file==null) { stream.write(text.getBytes("UTF-8")); return; }
+        try (InputStream input=new FileInputStream(file)) {
+            byte[] buffer=new byte[16384];
+            int size;
+            while ((size=input.read(buffer))!=-1) stream.write(buffer,0,size);
+        }
+    }
+
+    private static void write(Context context,String name,String text,String mime,File sourceFile) {
         Context app=context.getApplicationContext();
         new Thread(() -> {
             String path;
@@ -214,7 +261,7 @@ final class CaptionExport {
                     try {
                         try (OutputStream stream=resolver.openOutputStream(uri)) {
                             if (stream==null) throw new IOException();
-                            stream.write(text.getBytes("UTF-8"));
+                            copy(stream,text,sourceFile);
                         }
                         values.clear();
                         values.put("is_pending",0);
@@ -232,10 +279,12 @@ final class CaptionExport {
                     if (directory==null) directory=app.getFilesDir();
                     File file=new File(directory,name);
                     if (file.exists()) file=new File(directory,System.currentTimeMillis()+"-"+name);
-                    try (OutputStream stream=new FileOutputStream(file)) { stream.write(text.getBytes("UTF-8")); }
+                    try (OutputStream stream=new FileOutputStream(file)) { copy(stream,text,sourceFile); }
+                    catch (IOException error) { file.delete(); throw error; }
                     path=file.toString();
                 }
             } catch (Exception failure) { path=label("Export failed","导出失败"); }
+            finally { if (sourceFile!=null) sourceFile.delete(); }
             String message=path;
             new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Toast.makeText(app,message,Toast.LENGTH_LONG).show());
         }).start();

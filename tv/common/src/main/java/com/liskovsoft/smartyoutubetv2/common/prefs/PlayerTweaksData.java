@@ -551,6 +551,7 @@ public class PlayerTweaksData implements ProfileChangeListener {
     public void setPlayerAutoVolumeEnabled(boolean enable) {
         mIsPlayerAutoVolumeEnabled = enable;
         persistData();
+        com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy.changed();
     }
 
     public boolean isAudioFocusEnabled() {

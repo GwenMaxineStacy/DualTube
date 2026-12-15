@@ -27,7 +27,7 @@ final class SourceTrack {
         return now<hideErrorAt ? state : "";
     }
     final String video, language, key;
-    final List<Cue> lines = new ArrayList<>();
+    List<Cue> lines = new ArrayList<>();
     boolean animated, json;
 
     private static String parameter(HttpUrl url, String name) {
@@ -60,6 +60,7 @@ final class SourceTrack {
         attempts=0;
         hideErrorAt=0;
         selected=null;
+        if (backup!=null) CueStore.release(backup.lines);
         backup=null;
         state="";
         if (pending!=null) pending.cancel();
@@ -110,9 +111,10 @@ final class SourceTrack {
     }
 
     static void observe(SourceTrack track) {
-        if (!track.current()) return;
+        if (!track.current()) { CueStore.release(track.lines); return; }
         if (track.lines.isEmpty()) { retry(); return; }
         if (!track.json && selected!=null && selected.isHttps() && supported(selected)) {
+            if (backup!=null) CueStore.release(backup.lines);
             backup=track;
             retry();
         } else CaptionTranslator.accept(track);
@@ -153,7 +155,10 @@ final class SourceTrack {
             void finish(SourceTrack result, int status) {
                 Handler main=new Handler(Looper.getMainLooper());
                 main.post(() -> {
-                    if (version!=generation) return;
+                    if (version!=generation) {
+                        if (result!=null) CueStore.release(result.lines);
+                        return;
+                    }
                     pending=null;
                     if ((result==null || result.lines.isEmpty()) && backup!=null) {
                         SourceTrack fallback=backup;
@@ -165,6 +170,7 @@ final class SourceTrack {
                     }
                     if (result!=null && !result.lines.isEmpty()) {
                         attempts=0;
+                        if (backup!=null) CueStore.release(backup.lines);
                         backup=null;
                         state="";
                         CaptionTranslator.accept(result);
@@ -198,6 +204,7 @@ final class SourceTrack {
                 if (!words.isEmpty()) add(result.lines,new Cue(line.start,line.end,words));
             }
         }
+        result.lines=CueStore.store(result.lines);
         return result;
     }
 

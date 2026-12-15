@@ -1,6 +1,10 @@
 package com.newtube.mobile.player;
 
 import android.content.Context;
+import com.liskovsoft.smartyoutubetv2.common.captions.DolbyGain;
+import androidx.media3.exoplayer.audio.ForwardingAudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
+import java.nio.ByteBuffer;
 import android.content.SharedPreferences;
 
 import androidx.annotation.Nullable;
@@ -41,6 +45,7 @@ import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
  * </ul>
  */
 public class Media3PlayerInitializer {
+    public final DolbyGain dolby=new DolbyGain();
 
     // Video-buffer knob (Settings > Player > "Video buffer", PlayerData.getVideoBufferType()),
     // read at player CREATION - an engine restart applies a change, same semantics as the legacy
@@ -329,8 +334,9 @@ public class Media3PlayerInitializer {
         mPreloadManagerBuilder = null;
         mPreloadTrackSelector = null;
 
-        DefaultRenderersFactory renderersFactory = new PrerollRenderersFactory(mContext,
-                opusPrerollSkipEnabled())
+        PrerollRenderersFactory factory=new PrerollRenderersFactory(mContext,opusPrerollSkipEnabled());
+        factory.dolby=dolby;
+        DefaultRenderersFactory renderersFactory = factory
                 // A blacklisted/failed primary decoder falls back to another instead of erroring
                 // (replaces the legacy BlacklistMediaCodecSelector's job for the common cases).
                 .setEnableDecoderFallback(true);
@@ -444,6 +450,48 @@ public class Media3PlayerInitializer {
      * renderers (none are bundled) keep their stock placement.
      */
     static final class PrerollRenderersFactory extends DefaultRenderersFactory {
+        private DolbyGain dolby=new DolbyGain();
+        @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(
+                Context context, boolean floatOutput, boolean playbackParams) {
+            androidx.media3.common.audio.AudioProcessor level = new androidx.media3.common.audio.BaseAudioProcessor() {
+                @Override protected AudioFormat onConfigure(AudioFormat input) {
+                    return input.encoding == androidx.media3.common.C.ENCODING_PCM_16BIT ? input : AudioFormat.NOT_SET;
+                }
+
+                @Override public void queueInput(ByteBuffer input) {
+                    if (!input.hasRemaining()) return;
+                    ByteBuffer output = replaceOutputBuffer(input.remaining());
+                    float gain = dolby.pcmGain();
+                    if (gain == 1f) output.put(input);
+                    else com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy.amplify(input, output, gain);
+                    output.flip();
+                }
+            };
+            return new ForwardingAudioSink(new DefaultAudioSink.Builder(context).setEnableFloatOutput(floatOutput)
+                    .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{level})
+                    .setEnableAudioOutputPlaybackParameters(playbackParams).build()) {
+                private boolean encoded,enhanced;
+                private ByteBuffer pending;
+
+                @Override public void configure(androidx.media3.common.Format format,int size,int[] channels) throws ConfigurationException {
+                    super.configure(format,size,channels);
+                    enhanced="audio/eac3".equals(format.sampleMimeType);
+                    encoded=enhanced || "audio/ac3".equals(format.sampleMimeType);
+                    pending=null;
+                }
+                @Override public boolean handleBuffer(ByteBuffer input,long time,int count) throws InitializationException,WriteException {
+                    if (!encoded) return super.handleBuffer(input,time,count);
+                    if (pending==null) pending=dolby.prepare(input,enhanced);
+                    boolean done=super.handleBuffer(pending,time,count);
+                    input.position(pending.position());
+                    if (done) pending=null;
+                    return done;
+                }
+                @Override public void flush() { pending=null; super.flush(); }
+                @Override public void reset() { pending=null; super.reset(); }
+            };
+        }
+
         private final boolean mSkipOpusPreroll;
 
         PrerollRenderersFactory(Context context, boolean skipOpusPreroll) {

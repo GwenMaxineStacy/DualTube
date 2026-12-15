@@ -7,13 +7,11 @@ import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 public final class CaptionOverlay extends FrameLayout {
     private static CaptionOverlay active;
     private final View host;
-    private final View centerControl;
     private final CaptionStyle.Box box;
     private CaptionStyle style=new CaptionStyle();
     private String source="", translation="";
     private boolean pending, touched, moved, hovering, revealed;
     private float startY, startX;
-    private int reserve;
     private final int[] location=new int[2];
     private static final Runnable conceal=() -> {
         if (active!=null) {
@@ -25,7 +23,6 @@ public final class CaptionOverlay extends FrameLayout {
     private CaptionOverlay(View view,View control) {
         super(view.getContext());
         host=view;
-        centerControl=control;
         box=new CaptionStyle.Box(getContext());
         addView(box,new LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL));
         box.setVisibility(GONE);
@@ -61,15 +58,14 @@ public final class CaptionOverlay extends FrameLayout {
         active.paint();
     }
 
-    static void show(String source,String translation,boolean pending,boolean controls) {
+    static boolean hostVisible() {
+        return active != null && active.host.isShown();
+    }
+
+    static void show(String source,String translation,boolean pending,boolean obscured) {
         if (active==null) return;
         CaptionOverlay layer=active;
-        layer.setVisibility(layer.host.getVisibility());
-        int height=layer.getHeight();
-        if (!layer.touched && !layer.hovering) {
-            layer.reserve=controls ? layer.controlReserve(height) : 0;
-            layer.position();
-        }
+        layer.setVisibility(obscured ? INVISIBLE : layer.host.getVisibility());
         if (source.equals(layer.source) && translation.equals(layer.translation) && pending==layer.pending) return;
         boolean fade=layer.pending && !pending && !translation.isEmpty() && layer.source.equals(source);
         layer.source=source;
@@ -83,14 +79,6 @@ public final class CaptionOverlay extends FrameLayout {
             layer.box.target.setAlpha(0);
             layer.box.target.animate().alpha(1).setDuration(150).start();
         }
-    }
-
-    private int controlReserve(int height) {
-        if (centerControl==null || !centerControl.isShown() || centerControl.getHeight()==0) return Math.round(height*0.4f);
-        getLocationOnScreen(location);
-        int origin=location[1];
-        centerControl.getLocationOnScreen(location);
-        return CaptionStyle.controlReserve(height,location[1]-origin);
     }
 
     @Override protected void onMeasure(int widthSpec,int heightSpec) {
@@ -116,7 +104,7 @@ public final class CaptionOverlay extends FrameLayout {
     }
 
     private void position() {
-        box.setTranslationY(CaptionStyle.position(style.top,style.offset,getHeight(),box.getHeight(),reserve));
+        box.setTranslationY(CaptionStyle.position(style.top,style.offset,getHeight(),box.getHeight(),0));
     }
 
     private boolean contains(View view,MotionEvent event) {

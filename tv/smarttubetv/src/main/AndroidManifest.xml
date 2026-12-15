@@ -64,6 +64,10 @@
         tools:replace="android:theme,android:allowBackup"
         tools:ignore="GoogleAppIndexingWarning,LockedOrientationActivity,UnusedAttribute,DiscouragedApi">
 
+        <provider android:name="com.liskovsoft.smartyoutubetv2.common.captions.AiConfigProvider"
+            android:authorities="${applicationId}.ai" android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- Lazy WorkManager init. See MainApplication#getWorkManagerConfiguration -->
         <provider
             android:name="androidx.startup.InitializationProvider"

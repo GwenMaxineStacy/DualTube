@@ -1,5 +1,7 @@
 package com.newtube.mobile.player;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
+
 import android.content.Context;
 import android.net.Uri;
 
@@ -49,7 +51,7 @@ import java.util.function.Supplier;
  * {@link #openSabr} only fires for SABR-only responses - it falls back to the LQ URL list when
  * present, else surfaces a source error into the normal reload path.</p>
  */
-public class Media3PlayerController implements Player.Listener {
+public class Media3PlayerController implements Player.Listener, AudioPolicy.Listener {
     private static final String TAG = Media3PlayerController.class.getSimpleName();
 
     /**
@@ -144,6 +146,8 @@ public class Media3PlayerController implements Player.Listener {
      */
     private float mUserVolume = 1f;
     private float mLoudnessGain = 1f;
+    private com.liskovsoft.smartyoutubetv2.common.captions.DolbyGain dolby;
+    public void setDolbyGain(com.liskovsoft.smartyoutubetv2.common.captions.DolbyGain gain) { dolby=gain; }
     /**
      * NEWTUBE(loudness): follows the format the audio renderer is actually fed. Not
      * onTracksChanged: an adaptive audio selection holds several formats of a group (the stable-
@@ -953,8 +957,9 @@ public class Media3PlayerController implements Player.Listener {
     public void setPlayer(ExoPlayer player) {
         mPlayer = player;
         mKeepCodecSuspended = false; // a new player starts with its builder's foreground mode
-        mUserVolume = 1f; // a new player starts at full volume
         mLoudnessGain = 1f;
+        AudioPolicy.listen(this,true);
+        refreshVolume();
         player.addListener(this);
         player.addAnalyticsListener(mOpenPhaseLog);
         player.addAnalyticsListener(mResumeListener);
@@ -1020,6 +1025,7 @@ public class Media3PlayerController implements Player.Listener {
             mPlayer.stop();
             mPlayer.clearMediaItems();
             mPlayer.clearVideoSurface();
+            AudioPolicy.listen(this,false);
             mPlayer.release();
             mPlayer = null;
         }
@@ -1090,6 +1096,8 @@ public class Media3PlayerController implements Player.Listener {
 
     public void setVideo(Video video) {
         mVideo = new WeakReference<>(video);
+        mLoudnessGain=1;
+        setVolume(mUserVolume);
     }
 
     public Video getVideo() {
@@ -1285,10 +1293,18 @@ public class Media3PlayerController implements Player.Listener {
         }
     }
 
+    @Override public void refreshVolume() {
+        if (mPlayer==null) return;
+        if (mPlayer.getAudioFormat()!=null) updateLoudnessGain(mPlayer.getAudioFormat());
+        else mLoudnessGain=1f;
+        setVolume(com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData.instance(mContext).getPlayerVolume());
+    }
+
     public void setVolume(float volume) {
         if (mPlayer != null && volume >= 0) {
             mUserVolume = Math.min(volume, 1f);
-            mPlayer.setVolume(mUserVolume * mLoudnessGain);
+            if (dolby!=null) dolby.setGain(mLoudnessGain);
+            mPlayer.setVolume(AudioPolicy.outputVolume(mUserVolume));
         }
     }
 
@@ -1315,7 +1331,7 @@ public class Media3PlayerController implements Player.Listener {
         }
         if (gain != mLoudnessGain) {
             mLoudnessGain = gain;
-            mPlayer.setVolume(mUserVolume * mLoudnessGain);
+            setVolume(mUserVolume);
             NetPath.log("loudness video=" + getVideoId() + " format=" + audio.id + " db=" + db
                     + " gain=" + gain);
         }

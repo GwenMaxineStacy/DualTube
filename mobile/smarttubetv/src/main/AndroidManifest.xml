@@ -51,6 +51,10 @@
         tools:replace="android:theme"
         tools:ignore="GoogleAppIndexingWarning,LockedOrientationActivity,UnusedAttribute,DiscouragedApi">
 
+        <provider android:name="com.liskovsoft.smartyoutubetv2.common.captions.AiConfigProvider"
+            android:authorities="${applicationId}.ai" android:exported="true"
+            android:permission="android.permission.DUMP" />
+
         <!-- This activity's name used inside atv channels -->
         <!-- More info: com.liskovsoft.leanbackassistant.utils.AppUtil -->
         <activity
@@ -58,14 +62,28 @@
             android:exported="true"
             android:launchMode="singleInstance"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|layoutDirection"
-            android:screenOrientation="unspecified">
+            android:screenOrientation="unspecified" />
+
+        <activity-alias android:name="com.newtube.mobile.TransparentLauncher"
+            android:targetActivity="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity"
+            android:exported="true" android:icon="@mipmap/app_icon">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias android:name="com.newtube.mobile.BlackLauncher"
+            android:targetActivity="com.liskovsoft.smartyoutubetv2.tv.ui.main.SplashActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/app_icon_alt">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- External-intent router (watch links, shares, vnd.youtube). Lives in its OWN ephemeral
              task: Android dedupes a launch whose intent filterEquals a recents task's ROOT intent

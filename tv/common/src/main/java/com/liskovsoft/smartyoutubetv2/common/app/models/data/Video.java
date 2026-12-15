@@ -95,7 +95,7 @@ public final class Video {
     public String likeCount;
     public String dislikeCount;
     public String subscriberCount;
-    public float volume = 1.0f;
+    public float loudnessDb = Float.NaN;
     public boolean deArrowProcessed;
     public boolean isLiveEnd;
     public boolean isShuffled;
@@ -806,7 +806,7 @@ public final class Video {
             startSegmentNum = formatInfo.getStartSegmentNum();
         }
 
-        volume = formatInfo.getVolumeLevel();
+        loudnessDb = formatInfo.getVolumeLevel();
         isUnplayable = formatInfo.isUnplayable();
     }
 

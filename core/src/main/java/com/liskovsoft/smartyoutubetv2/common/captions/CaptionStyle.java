@@ -29,9 +29,9 @@ final class CaptionStyle {
         Line(String key) {
             this.key=key;
             scale=prefs.getInt(key+"Scale",100);
-            weight=prefs.getInt(key+"Weight",400);
+            weight=prefs.getInt(key+"Weight",key.equals("translation") ? 600 : 500);
             color=prefs.getInt(key+"Tint",Color.WHITE);
-            family=prefs.getInt(key+"Family",0);
+            family=prefs.getInt(key+"Family",2);
         }
         void save(SharedPreferences.Editor editor) {
             editor.putInt(key+"Scale",scale).putInt(key+"Weight",weight).putInt(key+"Tint",color).putInt(key+"Family",family);
@@ -246,9 +246,9 @@ final class CaptionStyle {
                 public void onNothingSelected(AdapterView<?> parent) {}
                 public void onItemSelected(AdapterView<?> parent,View view,int position,long id) { line.family=position; refresh.run(); }
             });
-            reset.add(() -> font.setSelection(0));
+            reset.add(() -> font.setSelection(2));
             slider(panel,label("Scale (%)","字号 (%)"),30,150,line.scale,100,reset,value -> { line.scale=value; refresh.run(); });
-            slider(panel,label("Weight","字重"),300,700,line.weight,400,reset,value -> { line.weight=value; refresh.run(); });
+            slider(panel,label("Weight","字重"),300,700,line.weight,line.key.equals("translation") ? 600 : 500,reset,value -> { line.weight=value; refresh.run(); });
             EditText color=input(panel,label("Color","颜色"),String.format(Locale.ROOT,"#%06X",line.color&0xffffff),false);
             reset.add(() -> color.setText("#FFFFFF"));
             watch(color,value -> {

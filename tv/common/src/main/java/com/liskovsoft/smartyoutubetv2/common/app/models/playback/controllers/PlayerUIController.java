@@ -55,7 +55,6 @@ public class PlayerUIController extends BasePlayerController {
     private final MediaItemService mMediaItemService;
     private SuggestionsController mSuggestionsController;
     private List<PlaylistInfo> mPlaylistInfos;
-    private FormatItem mAudioFormat = FormatItem.AUDIO_HQ_MP4A;
     private boolean mEngineReady;
     private boolean mDebugViewEnabled;
     private boolean mIsMetadataLoaded;
@@ -1045,13 +1044,9 @@ public class PlayerUIController extends BasePlayerController {
             return;
         }
 
-        if (buttonState == PlayerUI.BUTTON_OFF) {
-            mAudioFormat = getPlayer().getAudioFormat();
-            getPlayer().setFormat(FormatItem.NO_AUDIO);
-            getPlayerData().setFormat(FormatItem.NO_AUDIO);
-        } else {
-            getPlayer().setFormat(mAudioFormat);
-            getPlayerData().setFormat(mAudioFormat);
+        getPlayerData().mutePlayer(buttonState == PlayerUI.BUTTON_OFF);
+        if (buttonState != PlayerUI.BUTTON_OFF && getPlayer().getAudioFormat() != null && getPlayer().getAudioFormat().isDefault()) {
+            getPlayer().setFormat(getPlayerData().getFormat(FormatItem.TYPE_AUDIO));
         }
 
         getPlayer().setButtonState(R.id.action_sound_off, buttonState == PlayerUI.BUTTON_OFF ? PlayerUI.BUTTON_ON : PlayerUI.BUTTON_OFF);
@@ -1179,8 +1174,7 @@ public class PlayerUIController extends BasePlayerController {
 
         AppDialogPresenter settingsPresenter = getAppDialogPresenter();
         OptionCategory audioVolumeCategory = AppDialogUtil.createAudioVolumeCategory(getContext(), () -> {
-            applySoundOff(getPlayerData().getPlayerVolume() == 0 ? PlayerUI.BUTTON_OFF : PlayerUI.BUTTON_ON);
-            getPlayer().setVolume(getPlayerData().getPlayerVolume());
+            applySoundOffButtonState();
         });
         OptionCategory pitchEffectCategory = AppDialogUtil.createPitchEffectCategory(getContext());
         settingsPresenter.appendCategory(audioVolumeCategory);

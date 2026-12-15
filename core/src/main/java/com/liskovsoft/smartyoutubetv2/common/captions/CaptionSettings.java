@@ -32,9 +32,10 @@ public final class CaptionSettings {
         if (global.getPreferredLanguage() == null) global.setPreferredLanguage("zh_CN");
         if (global.getPreferredCountry() == null) global.setPreferredCountry("US");
         prefs = context.getSharedPreferences("custom_caption_api", Context.MODE_PRIVATE);
-        TextService.initialize(context.getCacheDir());
+        CueStore.initialize(androidx.core.content.ContextCompat.getNoBackupFilesDir(context));
+        TextService.initialize(androidx.core.content.ContextCompat.getNoBackupFilesDir(context),context.getCacheDir());
         debug = (context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0;
-        CaptionNetwork.initialize(prefs.getBoolean("ipv4", false));
+        CaptionNetwork.initialize(prefs.getBoolean("ipv4", true));
         AudioFilter.applyPreference();
     }
 
@@ -57,7 +58,7 @@ public final class CaptionSettings {
         return input;
     }
 
-    static HttpUrl endpoint(String value) {
+    static HttpUrl serviceBase(String value) {
         String base = value.trim().replaceAll("/+$", "");
         HttpUrl url = HttpUrl.parse(base);
         if (url == null || !url.username().isEmpty() || !url.password().isEmpty()
@@ -68,7 +69,12 @@ public final class CaptionSettings {
                     || !host.matches("(0|[1-9][0-9]{0,2})(\\.(0|[1-9][0-9]{0,2})){3}")) return null;
             for (String part : host.split("\\.")) if (Integer.parseInt(part) > 255) return null;
         }
-        return url.encodedPath().endsWith("/chat/completions") ? url
+        return url;
+    }
+
+    static HttpUrl endpoint(String value) {
+        HttpUrl url = serviceBase(value);
+        return url == null || url.encodedPath().endsWith("/chat/completions") ? url
                 : url.newBuilder().addPathSegments("chat/completions").build();
     }
 
@@ -146,16 +152,7 @@ public final class CaptionSettings {
         Transcript.button(layout,label("Glossary and CSV","术语管理与 CSV 导入导出"),() -> CaptionEditors.glossary(context));
         Transcript.button(layout,label("Prompt templates","提示词模板"),() -> CaptionEditors.templates(context));
         Transcript.button(layout,label("Request and batch queues","请求限流与批处理"),() -> CaptionEditors.queue(context));
-        Runnable clear = () ->
-                        new AlertDialog.Builder(context).setItems(new String[]{label("Segmentation","仅断句"),label("All","全部缓存")},
-                                (menu,index) -> new AlertDialog.Builder(context).setMessage(label("Clear the selected cache?","确认清除所选缓存？"))
-                                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(confirm,button) -> {
-                                            Toast.makeText(context,label("Clearing…","正在清理…"),Toast.LENGTH_SHORT).show();
-                                            TextService.clear(index==0 ? "segmentation-" : "",result -> {
-                                                Toast.makeText(context,result==null ? label("Clear failed","清理失败") : label("Cleared","已清理"),Toast.LENGTH_SHORT).show();
-                                                CaptionTranslator.reload();
-                                            });
-                                        }).show()).show();
+        Runnable clear = () -> clearCache(context);
         CaptionEditors.Save save = () -> {
                     prefs.edit().putBoolean("context",contextAware.isChecked()).putBoolean("metadata",metadata.isChecked())
                             .putBoolean("recut",recut.isChecked()).putBoolean("hover",hover.isChecked()).apply();
@@ -174,6 +171,18 @@ public final class CaptionSettings {
         }
     }
 
+    static void clearCache(Context context) {
+        new AlertDialog.Builder(context).setItems(new String[]{label("Segmentation","仅断句"),label("All","全部缓存")},
+                (menu,index) -> new AlertDialog.Builder(context).setMessage(label("Clear the selected cache?","确认清除所选缓存？"))
+                        .setNegativeButton(android.R.string.cancel,null).setPositiveButton(android.R.string.ok,(confirm,button) -> {
+                            Toast.makeText(context,label("Clearing…","正在清理…"),Toast.LENGTH_SHORT).show();
+                            TextService.clear(index==0 ? "segmentation-" : "",result -> {
+                                Toast.makeText(context,result==null ? label("Clear failed","清理失败") : label("Cleared","已清理"),Toast.LENGTH_SHORT).show();
+                                CaptionTranslator.reload();
+                            });
+                        }).show()).show();
+    }
+
     static void show(Context context, boolean first) {
         boolean tv = context instanceof CaptionActivity;
         if (!tv && CaptionActivity.open(context,first)) return;
@@ -187,7 +196,7 @@ public final class CaptionSettings {
         scroll.addView(layout);
         CheckBox ipv4 = new CheckBox(theme);
         ipv4.setText(label("IPv4 only (restart app)", "仅用 IPv4（重启应用生效）"));
-        ipv4.setChecked(prefs.getBoolean("ipv4", false));
+        ipv4.setChecked(prefs.getBoolean("ipv4", true));
         Set<String> prefer = new HashSet<>(prefs.getStringSet("prefer", Collections.singleton("en")));
         Set<String> block = new HashSet<>(prefs.getStringSet("block", Collections.emptySet()));
         CheckBox strict = new CheckBox(theme);
@@ -218,9 +227,10 @@ public final class CaptionSettings {
         note.setText(label("Only your AI service translates. Without it, originals are shown. Context includes full captions, title and description. HTTP exposes keys and text.",
                 "仅使用自定义 AI 翻译，未配置时显示原文。默认发送完整字幕、标题和简介生成摘要，可关闭。不发送音频。HTTP 明文传输密钥和文本，仅限可信局域网。"));
         layout.addView(note);
-        EditText base = field(layout, "OpenAI-compatible API · https://…/v1", "base", "");
+        Spinner protocol = choice(layout,label("API protocol","接口协议"),AiProtocol.labels(),AiProtocol.current().ordinal());
+        EditText base = field(layout, label("API base URL","接口基址"), "base", "");
         EditText model = field(layout, label("Model", "模型"), "model", "");
-        EditText key = field(layout, "API Key", "key", "");
+        EditText key = field(layout, label("API Key","接口密钥"), "key", "");
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText target = field(layout, label("Target language (zh-Hans, en, ja…)", "目标语言（简体中文、en、ja 等）"), "target", "简体中文");
         if (!first) {
@@ -254,7 +264,11 @@ public final class CaptionSettings {
                         Toast.LENGTH_LONG).show();
                 return false;
             }
-            prefs.edit().putString("base", address).putString("model", modelName)
+            String service = AiProtocol.values()[protocol.getSelectedItemPosition()].id;
+            if (!address.equals(prefs.getString("base","")) || !service.equals(AiProtocol.current().id)) {
+                prefs.edit().remove("aiHeaders").apply();
+            }
+            prefs.edit().putString("protocol",service).putString("base", address).putString("model", modelName)
                     .putBoolean("introduced", true).putBoolean("enabled", enabled.isChecked())
                     .putBoolean("punctuate", punctuate.isChecked()).remove("source")
                     .putStringSet("prefer", prefer).putStringSet("block", block).putBoolean("strict", strict.isChecked())

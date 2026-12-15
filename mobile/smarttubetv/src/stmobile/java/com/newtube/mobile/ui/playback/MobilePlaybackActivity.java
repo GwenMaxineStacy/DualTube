@@ -1308,6 +1308,7 @@ public class MobilePlaybackActivity extends MobileActivity
         // Double-tap bursts override per-direction (setUserSeekDirection) and restore to this.
         mPlayer.setSeekParameters(MOBILE_SEEK_PARAMETERS);
 
+        mExoPlayerController.setDolbyGain(mPlayerInitializer.dolby);
         mExoPlayerController.setPlayer(mPlayer);
         mExoPlayerController.attachPreloader(mPlayerInitializer.getPreloadManagerBuilder(),
                 mPlayerInitializer.getPreloadTrackSelector());
@@ -4098,7 +4099,8 @@ public class MobilePlaybackActivity extends MobileActivity
         addMenuRow(content, sheet, R.drawable.ic_player_speed, R.string.mobile_player_speed,
                 currentSpeedLabel(), true, this::showSpeedSheet);
         addMenuRow(content, sheet, R.drawable.ic_player_cc, R.string.mobile_player_subtitles,
-                null, true, () -> com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings.show(this));
+                null, true, () -> startActivity(com.newtube.mobile.ui.settings.MobileSettingsActivity.intent(this,
+                        com.newtube.mobile.ui.settings.SettingsPages.CAPTIONS)));
         if (Helpers.isPictureInPictureSupported(this)) {
             addMenuRow(content, sheet, R.drawable.ic_player_pip, R.string.mobile_player_pip,
                     null, false, this::enterPipFromMenu);
@@ -6416,6 +6418,12 @@ public class MobilePlaybackActivity extends MobileActivity
             // an open sheet - see showPlayerSheet.
             hideControls();
         }
+    }
+
+    @Override
+    public boolean captionsUnobstructed() {
+        return mIsResumed && hasWindowFocus() && (isLandscape() || widePlayer()) && !mIsInPip && !mPipEnterPending
+                && !mControlsVisible && !isPlayerSheetShown() && mFullscreenSwipe==0;
     }
 
     @Override

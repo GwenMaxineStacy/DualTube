@@ -1,3 +1,23 @@
+project(':mediaserviceinterfaces') { interfaces ->
+    interfaces.pluginManager.withPlugin('com.android.library') {
+        def path = 'com/liskovsoft/mediaserviceinterfaces/data/MediaFormat.java'
+        def generated = interfaces.layout.buildDirectory.dir('generated/audioFormats')
+        def prepare = interfaces.tasks.register('prepareAudioFormats', Copy) {
+            from interfaces.file("src/main/java/$path")
+            into generated
+            filteringCharset = 'UTF-8'
+            filter { String line ->
+                line.replace('boolean isDrc();', 'boolean isDrc(); default boolean isVb() { return String.valueOf(getXtags()).matches(".*(?<![a-zA-Z0-9_])vb=1(?![0-9]).*"); }')
+            }
+        }
+        interfaces.android.sourceSets.main.java {
+            exclude path
+            srcDir generated.get().asFile
+        }
+        interfaces.tasks.named('preBuild').configure { dependsOn prepare }
+    }
+}
+
 project(':youtubeapi') { api ->
     api.pluginManager.withPlugin('com.android.library') {
         def path = 'com/liskovsoft/youtubeapi/formatbuilders/utils/MediaFormatUtils.java'
@@ -11,24 +31,37 @@ project(':youtubeapi') { api ->
             'codecs.startsWith("av01")': '(codecs.startsWith("av01") || codecs.matches("(dvhe|dvh1|dvav|dva1)([.].*)?"))'
         ]
         def generated = api.layout.buildDirectory.dir('generated/dolbyFormats')
-        def prepare = api.tasks.register('prepareDolbyFormats', Copy) {
-            from source
-            from manifestSource
+        def prepare = api.tasks.register('prepareDolbyFormats', Sync) {
+            from api.file('src/main/java')
             into generated
             inputs.properties(rules)
             filteringCharset = 'UTF-8'
+            filesMatching('**/VideoFormat.java') {
+                filter { String line -> line.replace('private boolean mIsDrc;', 'private boolean mIsDrc; @JsonPath("$.isVb") private boolean mIsVb; public boolean isVb() { return mIsVb; }') }
+            }
+            filesMatching('**/YouTubeMediaFormat.java') {
+                filter { String line -> line.replace('private boolean mIsDrc;', 'private boolean mIsDrc; private boolean mIsVb; public boolean isVb() { return mIsVb || MediaFormat.super.isVb(); }')
+                    .replace('mediaFormat.mIsDrc = format.isDrc();', 'mediaFormat.mIsDrc = format.isDrc(); mediaFormat.mIsVb = format.isVb();') }
+            }
+            filesMatching('**/PlayerResult.kt') {
+                filter { String line -> line.replace('val isDrc: Boolean?,', 'val isDrc: Boolean?, val isVb: Boolean? = null,') }
+            }
+            filesMatching('**/MediaFormatImpl.kt') {
+                filter { String line -> line.replace('override fun isDrc() = _isDrc', 'override fun isDrc() = _isDrc\n    override fun isVb() = streamingFormat.isVb == true || super<MediaFormat>.isVb()') }
+            }
+            filesMatching(['**/MediaFormatUtils.java','**/YouTubeMPDBuilder.java']) {
             filter { String line ->
+                line = line.replace('format.isDrc() ? format.getITag() + "-drc" : format.getITag()', 'format.getITag() + (format.isVb() ? "-vb" : "") + (format.isDrc() ? "-drc" : "")')
                 rules.each { marker, replacement -> line = line.replace(marker, replacement) }
                 line.replace(subtitleLoop, subtitleLoop + ' if (sub.getBaseUrl() == null || sub.getBaseUrl().contains("tlang=")) continue;')
+            }
             }
         }
         if (!rules.keySet().every { source.getText('UTF-8').contains(it) }) {
             throw new GradleException('Review MediaFormatUtils codec mapping')
         }
         api.android.sourceSets.main.java {
-            exclude path
-            exclude manifestPath
-            srcDir generated.get().asFile
+            setSrcDirs([generated.get().asFile])
         }
         api.tasks.named('preBuild').configure { dependsOn prepare }
     }

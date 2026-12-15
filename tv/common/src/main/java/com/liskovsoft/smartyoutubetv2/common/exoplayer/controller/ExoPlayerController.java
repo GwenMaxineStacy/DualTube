@@ -25,7 +25,8 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.listener.Player
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.ui.LiveStateProvider;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.ExoMediaSourceFactory;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.errors.TrackErrorFixer;
-import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.VolumeBooster;
+import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
+import com.liskovsoft.smartyoutubetv2.common.exoplayer.other.ExoPlayerInitializer;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.TrackInfoFormatter2;
@@ -41,7 +42,7 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
-public class ExoPlayerController implements Player.EventListener, LiveStateProvider {
+public class ExoPlayerController implements Player.EventListener, LiveStateProvider, AudioPolicy.Listener {
     private static final String TAG = ExoPlayerController.class.getSimpleName();
     private final Context mContext;
     private final ExoMediaSourceFactory mMediaSourceFactory;
@@ -52,7 +53,8 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     private final PlayerEventListener mEventListener;
     private SimpleExoPlayer mPlayer;
     private PlayerView mPlayerView;
-    private VolumeBooster mVolumeBooster;
+    private ExoPlayerInitializer audioOutput;
+    private float userVolume;
     private boolean mIsEnded;
     private Runnable mOnVideoLoaded;
 
@@ -237,8 +239,11 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         //mEventListener = null;
     }
     
-    public void setPlayer(SimpleExoPlayer player) {
+    public void setPlayer(SimpleExoPlayer player, ExoPlayerInitializer initializer, boolean preview) {
         mPlayer = player;
+        audioOutput=initializer;
+        AudioPolicy.listen(this,!preview);
+        if (!preview) refreshVolume();
         player.addListener(this);
     }
 
@@ -264,6 +269,7 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
     
     public void setVideo(Video video) {
         mVideo = new WeakReference<>(video);
+        setVolume(userVolume);
     }
     
     public Video getVideo() {
@@ -451,20 +457,27 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         }
     }
 
-    public void setVolume(float volume) {
-        if (mPlayer != null && volume >= 0) {
-            mPlayer.setVolume(Math.min(volume, 1f));
+    public void refreshVolume() {
+        setVolume(PlayerData.instance(mContext).getPlayerVolume());
+    }
 
-            //applyVolumeBoost(volume);
+    public void setVolume(float volume) {
+        if (mPlayer==null || !(volume>=0)) return;
+        userVolume=Math.min(volume,3f);
+        Video video=getVideo();
+        boolean normalize=video!=null && PlayerTweaksData.instance(mContext).isPlayerAutoVolumeEnabled();
+        float gain=normalize ? AudioPolicy.gain(video.loudnessDb) : 1f;
+        float level=AudioPolicy.outputVolume(userVolume);
+        if ((mContext.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) {
+            android.util.Log.d("DualTubeLevel","manual="+userVolume+" db="+(video==null ? Float.NaN : video.loudnessDb)
+                    +" normalize="+normalize+" target="+AudioPolicy.target()+" gain="+gain+" level="+level);
         }
+        audioOutput.setVolumeBoost(userVolume,gain);
+        mPlayer.setVolume(level);
     }
     
     public float getVolume() {
-        if (mPlayer != null) {
-            return mPlayer.getVolume();
-        } else {
-            return 1;
-        }
+        return userVolume;
     }
 
     /**
@@ -502,39 +515,9 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         }
     }
 
-    private void applyVolumeBoost(float volume) {
-        if (mPlayer == null) {
-            return;
-        }
-
-        if (mVolumeBooster != null) {
-            mPlayer.removeAudioListener(mVolumeBooster);
-            mVolumeBooster = null;
-        }
-
-        // 5.1 audio cannot be boosted (format isn't supported error)
-        // also, other 2.0 tracks in 5.1 group is already too loud. so cancel them too.
-        if (volume > 1f && !contains51Audio() && Build.VERSION.SDK_INT >= 19) {
-            mVolumeBooster = new VolumeBooster(true, volume, null);
-            mPlayer.addAudioListener(mVolumeBooster);
-        }
-    }
-    
-    private boolean contains51Audio() {
-        if (mTrackSelectorManager == null || mTrackSelectorManager.getAudioTracks() == null) {
-            return false;
-        }
-
-        for (MediaTrack track : mTrackSelectorManager.getAudioTracks()) {
-            if (TrackSelectorUtil.is51Audio(track.format)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     private void releasePlayer() {
+        AudioPolicy.listen(this,false);
+        audioOutput=null;
         if (mPlayer == null) {
             return;
         }

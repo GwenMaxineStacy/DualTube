@@ -38,6 +38,6 @@ HDR 使用 SurfaceView，迷你播放器可能回退。识别 Dolby Vision 和 E
 
 ## 网络与构建
 
-仅 IPv4 默认关闭。切换后完全退出并重启应用。共享 OkHttp、播放器媒体与字幕请求、翻译 API 仅使用 IPv4 地址，无 IPv4 地址时连接失败。系统 WebView、第三方代理服务器自身的出站连接不受应用 DNS 设置控制。
+仅 IPv4 默认开启。切换后完全退出并重启应用。共享 OkHttp、播放器媒体与字幕请求、翻译 API 仅使用 IPv4 地址，无 IPv4 地址时连接失败。系统 WebView、第三方代理服务器自身的出站连接不受应用 DNS 设置控制。
 
 克隆时使用 `git clone --recurse-submodules`。构建会根据锁定的共享模块生成接入网络策略的 OkHttpManager，子模块源码保持不变。GitHub Actions 只允许手动触发。

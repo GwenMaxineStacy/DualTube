@@ -1,5 +1,7 @@
 package com.newtube.mobile.player;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
+
 import android.text.TextUtils;
 
 import androidx.annotation.Nullable;
@@ -92,7 +94,7 @@ class Media3TrackAdapter {
 
         // No explicit audio pick anywhere: steer media3's default to the untranslated track
         // (YouTube auto-dubs put the dubbed language first otherwise).
-        if (mPreferOriginalAudio && mTargets[FormatItem.TYPE_AUDIO] == null) {
+        if (mTargets[FormatItem.TYPE_AUDIO] == null && (mPreferOriginalAudio || AudioPolicy.mode()!=AudioPolicy.LEGACY)) {
             applyOriginalAudioDefault();
         }
     }
@@ -239,6 +241,7 @@ class Media3TrackAdapter {
         DefaultTrackSelector.Parameters.Builder builder = mTrackSelector.buildUponParameters();
 
         if (isAutoTarget(item)) {
+            if (AudioPolicy.mode()!=AudioPolicy.LEGACY && applyOriginalAudioDefault()) return;
             builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO);
             mTrackSelector.setParameters(builder);
             if (mPreferOriginalAudio) {
@@ -284,7 +287,9 @@ class Media3TrackAdapter {
     }
 
     /** No pick at all: default the audio to YouTube's untranslated ("original") variant. */
-    private void applyOriginalAudioDefault() {
+    private boolean applyOriginalAudioDefault() {
+        TrackLocation selected = null;
+        int mode = AudioPolicy.mode();
         TrackLocation best = null;
         int bestBitrate = -1;
         boolean multipleLanguages = false;
@@ -300,6 +305,7 @@ class Media3TrackAdapter {
                     continue;
                 }
                 String language = Media3FormatConverter.pickLanguage(group.getTrackFormat(i));
+                if (group.isTrackSelected(i)) selected = new TrackLocation(group, i);
                 if (!seenAny) {
                     // A plain null-check can't track the first language: the original often has
                     // no xtags (language == null), and it must still count as a distinct variant.
@@ -318,12 +324,33 @@ class Media3TrackAdapter {
             }
         }
 
-        // Single-language videos: media3's own default is already right; don't pin anything.
-        if (best != null && multipleLanguages) {
+        if (mode != AudioPolicy.LEGACY) {
+            if (!mPreferOriginalAudio || !multipleLanguages || best == null ||
+                    selected != null && isOriginalAudio(selected.group.getTrackFormat(selected.trackIndex))) {
+                best = selected;
+            }
+            if (best == null) return false;
+            for (Tracks.Group group : mTracks.getGroups()) {
+                if (group.getType() != C.TRACK_TYPE_AUDIO) continue;
+                for (int index = 0; index < group.length; index++) {
+                    if (!group.isTrackSupported(index)) continue;
+                    androidx.media3.common.Format current = best.group.getTrackFormat(best.trackIndex);
+                    androidx.media3.common.Format candidate = group.getTrackFormat(index);
+                    if (candidate.channelCount != current.channelCount ||
+                            !TextUtils.equals(Media3FormatConverter.pickLanguage(candidate), Media3FormatConverter.pickLanguage(current)) ||
+                            String.valueOf(candidate.id).endsWith("-drc") != String.valueOf(current.id).endsWith("-drc")) continue;
+                    if (AudioPolicy.prefer(mode, candidate.id, candidate.codecs, candidate.bitrate,
+                            current.id, current.codecs, current.bitrate)) best = new TrackLocation(group, index);
+                }
+            }
+        }
+        if (best != null && (multipleLanguages || mode != AudioPolicy.LEGACY)) {
             mTrackSelector.setParameters(mTrackSelector.buildUponParameters()
                     .setOverrideForType(
                             new TrackSelectionOverride(best.group.getMediaTrackGroup(), best.trackIndex)));
+            return true;
         }
+        return false;
     }
 
     /** Preset codec ("vp9"/"avc"...) -> soft media3 mime preference; unknown -> no preference. */

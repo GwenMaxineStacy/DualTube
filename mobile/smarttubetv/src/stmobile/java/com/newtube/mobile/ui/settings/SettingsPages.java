@@ -44,6 +44,7 @@ public final class SettingsPages {
     public static final String PRIVACY = "privacy";
     public static final String PLAYBACK = "playback";
     public static final String QUALITY = "quality";
+    public static final String CAPTIONS = "ai_captions";
     public static final String SPONSORBLOCK = "sponsorblock";
     public static final String SPONSORBLOCK_MARKS = "sponsorblock_marks";
     public static final String DEARROW = "dearrow";
@@ -56,7 +57,7 @@ public final class SettingsPages {
         final CharSequence title;
         final List<SettingsRow> rows;
 
-        Page(CharSequence title, List<SettingsRow> rows) {
+        public Page(CharSequence title, List<SettingsRow> rows) {
             this.title = title;
             this.rows = rows;
         }
@@ -68,6 +69,10 @@ public final class SettingsPages {
     @NonNull
     static Page build(@NonNull Context context, @NonNull String id) {
         switch (id) {
+            case CAPTIONS:
+            case "ai_translation":
+            case "ai_service":
+                return com.liskovsoft.smartyoutubetv2.common.captions.MobileCaptionPages.build(id);
             case GENERAL:
                 return AppPages.general(context);
             case FEEDS:
@@ -114,8 +119,6 @@ public final class SettingsPages {
                 page -> AccountsSheet.show(page.requireActivity(), page::rebuild)));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_app)));
-        rows.add(SettingsRow.action(com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings.title(),
-                null, page -> com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings.show(page.requireActivity())));
         rows.add(SettingsRow.page(R.drawable.ic_settings_general, context.getString(R.string.mobile_settings_general),
                 context.getString(R.string.mobile_settings_general_summary), GENERAL)
                 .summary(() -> generalSummary(context)));
@@ -125,6 +128,9 @@ public final class SettingsPages {
                 context.getString(R.string.mobile_settings_privacy_summary), PRIVACY));
 
         rows.add(SettingsRow.header(context.getString(R.string.mobile_settings_group_video)));
+        rows.add(SettingsRow.page(R.drawable.ic_settings_captions,
+                com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings.title(),
+                context.getString(R.string.mobile_settings_captions_summary), CAPTIONS));
         rows.add(SettingsRow.page(R.drawable.ic_settings_playback, context.getString(R.string.mobile_settings_playback),
                 context.getString(R.string.mobile_settings_playback_summary), PLAYBACK));
         rows.add(SettingsRow.page(R.drawable.ic_settings_quality, context.getString(R.string.mobile_settings_quality),

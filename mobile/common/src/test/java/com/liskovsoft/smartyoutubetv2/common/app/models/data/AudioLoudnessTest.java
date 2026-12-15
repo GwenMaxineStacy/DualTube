@@ -30,8 +30,8 @@ public class AudioLoudnessTest {
     }
 
     @Test
-    public void neverAmplifiesAndUnknownIsUnity() {
-        assertEquals(1f, AudioLoudness.gain(-4.71f), 0f);
+    public void limitedBoostAndUnknownIsUnity() {
+        assertEquals(1.72f, AudioLoudness.gain(-4.71f), .01f);
         assertEquals(1f, AudioLoudness.gain(0f), 0f);
         assertEquals(1f, AudioLoudness.gain(null), 0f);
         assertEquals(1f, AudioLoudness.gain(Float.NaN), 0f);

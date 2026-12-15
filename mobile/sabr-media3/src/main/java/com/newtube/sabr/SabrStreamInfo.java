@@ -85,6 +85,10 @@ public final class SabrStreamInfo {
         final FormatId identity;
 
         public Track(Format format, long lastModified, String xtags, String audioTrackId, boolean drc) {
+            this(format, lastModified, xtags, audioTrackId, drc, false);
+        }
+
+        public Track(Format format, long lastModified, String xtags, String audioTrackId, boolean drc, boolean boosted) {
             int itag;
             try { itag = Integer.parseInt(format.id); }
             catch (RuntimeException ignored) { throw new IllegalArgumentException("Missing SABR itag"); }
@@ -97,7 +101,7 @@ public final class SabrStreamInfo {
                         || MimeTypes.AUDIO_WEBM.equals(format.containerMimeType))) {
                 throw new IllegalArgumentException("Unsupported or incomplete SABR track");
             }
-            this.format = format;
+            this.format = boosted || drc ? format.buildUpon().setId(format.id + (boosted ? "-vb" : "") + (drc ? "-drc" : "")).build() : format;
             this.type = type;
             this.audioTrackId = audioTrackId;
             this.drc = drc;
@@ -109,7 +113,7 @@ public final class SabrStreamInfo {
         String groupKey() {
             return type + ":" + format.sampleMimeType + ":" + format.containerMimeType
                     + (type == C.TRACK_TYPE_AUDIO
-                    ? ":" + format.language + ":" + audioTrackId + ":" + drc : "");
+                    ? ":" + format.language + ":" + audioTrackId + ":" + drc + ":" + format.id.contains("-vb") + ":" + format.channelCount : "");
         }
     }
 }
