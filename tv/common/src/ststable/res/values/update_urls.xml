@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="update_urls">
+        <item>https://github.com/GwenMaxineStacy/DualTube/releases/latest/download/history.json</item>
+    </string-array>
+</resources>

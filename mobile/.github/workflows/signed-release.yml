@@ -1,0 +1,64 @@
+name: Signed release packages
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency: signed-release
+jobs:
+  build:
+    if: github.repository == 'GwenMaxineStacy/newtube' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;21.0.6113669" "platforms;android-37.0" "cmdline-tools;23.0"
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          ./gradlew --no-daemon clean :common:testDebugUnitTest --tests '*captions.*' :smarttubetv:testStmobileDebugUnitTest --tests '*MobileGridTest' :smarttubetv:assembleStmobileRelease -PprofgenPath="$ANDROID_HOME/cmdline-tools/23.0/bin/profgen"
+          mkdir packages
+          for abi in universal arm64-v8a; do
+            cp smarttubetv/build/outputs/apk/stmobile/release/*"$abi"*.apk "packages/$abi.apk"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0"'
+      - name: Sign and check both variants
+        env:
+          STORE: ${{ secrets.RELEASE_P12_BASE64 }}
+          PASSWORD: ${{ secrets.RELEASE_P12_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$RUNNER_TEMP/release.p12"
+          unset STORE
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir signed
+          for abi in universal arm64-v8a; do
+            name="$abi.apk"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass env:PASSWORD --v4-signing-enabled false --out "signed/$name" "packages/$name"
+            "$tools/apksigner" verify --print-certs "signed/$name" | grep -F 'certificate SHA-256 digest: 26a9152509af3f8ce255464991ade4898d6c85676611c27add0a391c0793affe'
+            "$tools/aapt" dump badging "signed/$name" | grep -F "package: name='io.github.aleixrodriala.arc'"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-${{ github.sha }}
+          path: signed
+          retention-days: 7

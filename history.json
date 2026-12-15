@@ -1,0 +1,5 @@
+[
+  {"package":"io.github.gwenmaxinestacy.dualtube.tv","versionCode":114514,"versionName":"1.0.0"},
+  {"package":"io.github.gwenmaxinestacy.dualtube.tv.beta","versionCode":114514,"versionName":"1.0.0"},
+  {"package":"io.github.gwenmaxinestacy.dualtube.mobile","versionCode":114514,"versionName":"1.0.0","arm64":true}
+]

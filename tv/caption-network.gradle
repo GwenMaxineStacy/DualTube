@@ -1,0 +1,71 @@
+project(':youtubeapi') { api ->
+    api.pluginManager.withPlugin('com.android.library') {
+        def path = 'com/liskovsoft/youtubeapi/formatbuilders/utils/MediaFormatUtils.java'
+        def source = api.file("src/main/java/$path")
+        def manifestPath = 'com/liskovsoft/youtubeapi/formatbuilders/mpdbuilder/YouTubeMPDBuilder.java'
+        def manifestSource = api.file("src/main/java/$manifestPath")
+        def subtitleLoop = 'for (MediaSubtitle sub : subs) {'
+        if (!manifestSource.getText('UTF-8').contains(subtitleLoop)) throw new GradleException('Review subtitle filtering')
+        def rules = [
+            'codecs.startsWith("ec-3")': '(codecs.startsWith("ec-3") || codecs.startsWith("ec+3"))',
+            'codecs.startsWith("av01")': '(codecs.startsWith("av01") || codecs.matches("(dvhe|dvh1|dvav|dva1)([.].*)?"))'
+        ]
+        def generated = api.layout.buildDirectory.dir('generated/dolbyFormats')
+        def prepare = api.tasks.register('prepareDolbyFormats', Copy) {
+            from source
+            from manifestSource
+            into generated
+            inputs.properties(rules)
+            filteringCharset = 'UTF-8'
+            filter { String line ->
+                rules.each { marker, replacement -> line = line.replace(marker, replacement) }
+                line.replace(subtitleLoop, subtitleLoop + ' if (sub.getBaseUrl() == null || sub.getBaseUrl().contains("tlang=")) continue;')
+            }
+        }
+        if (!rules.keySet().every { source.getText('UTF-8').contains(it) }) {
+            throw new GradleException('Review MediaFormatUtils codec mapping')
+        }
+        api.android.sourceSets.main.java {
+            exclude path
+            exclude manifestPath
+            srcDir generated.get().asFile
+        }
+        api.tasks.named('preBuild').configure { dependsOn prepare }
+    }
+}
+
+project(':sharedutils') { shared ->
+    shared.pluginManager.withPlugin('com.android.library') {
+        def path = 'com/liskovsoft/sharedutils/okhttp/OkHttpManager.java'
+        def original = shared.file("src/main/java/$path")
+        def localePath = 'com/liskovsoft/sharedutils/locale/LocaleUpdater.java'
+        def localeSource = shared.file("src/main/java/$localePath")
+        def localeMarker = 'Arrays.asList(LANG_COUNTRY_CODES).contains(langCode)'
+        if (!localeSource.getText('UTF-8').contains(localeMarker)) {
+            throw new GradleException('Review SharedModules locale handling')
+        }
+        def generated = shared.layout.buildDirectory.dir('generated/captionNetwork')
+        def marker = 'OkHttpCommons.setupBuilder(new OkHttpClient.Builder()).build()'
+        def prepare = shared.tasks.register('prepareCaptionNetwork', Copy) {
+            from original
+            from localeSource
+            into generated
+            filteringCharset = 'UTF-8'
+            filter { String line ->
+                line.replace(marker, 'CaptionNetwork.configure(OkHttpCommons.setupBuilder(new OkHttpClient.Builder())).addInterceptor(new CaptionIndex()).build()')
+                    .replace(localeMarker, '"zh_CN".equals(langCode) || ' + localeMarker)
+            }
+        }
+        if (!original.getText('UTF-8').contains(marker)) {
+            throw new GradleException('Update the OkHttpManager integration for this SharedModules revision')
+        }
+        shared.android.sourceSets.main.java {
+            exclude path
+            exclude localePath
+            srcDir generated.get().asFile
+            srcDir rootProject.file('caption-network')
+            srcDir new File(rootProject.file(rootProject.findProperty('subtitleCoreDir') ?: '../core'), 'network')
+        }
+        shared.tasks.named('preBuild').configure { dependsOn prepare }
+    }
+}

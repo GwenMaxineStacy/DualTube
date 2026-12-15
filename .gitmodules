@@ -1,0 +1,12 @@
+[submodule "tv/SharedModules"]
+	path = tv/SharedModules
+	url = https://github.com/yuliskov/SharedModules
+[submodule "tv/MediaServiceCore"]
+	path = tv/MediaServiceCore
+	url = https://github.com/yuliskov/MediaServiceCore
+[submodule "mobile/SharedModules"]
+	path = mobile/SharedModules
+	url = https://github.com/aleixrodriala/SharedModules
+[submodule "mobile/MediaServiceCore"]
+	path = mobile/MediaServiceCore
+	url = https://github.com/aleixrodriala/MediaServiceCore

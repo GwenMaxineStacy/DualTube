@@ -1,0 +1,5 @@
+<resources translatable="false">
+    <string name="search_label">DualTube</string>
+    <string name="settings_description">DualTube Videos</string>
+    <string name="search_authority">io.github.gwenmaxinestacy.dualtube.tv.fdroid.search_provider</string>
+</resources>
