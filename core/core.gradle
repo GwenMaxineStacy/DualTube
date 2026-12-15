@@ -1,4 +1,0 @@
-def core = rootProject.file(findProperty('subtitleCoreDir') ?: '../core')
-android.sourceSets.main.java.srcDir(new File(core, 'src/main/java'))
-android.sourceSets.test.java.srcDir(new File(core, 'src/test/java'))
-dependencies.add('testImplementation', 'org.json:json:20180813')

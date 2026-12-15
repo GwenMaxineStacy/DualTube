@@ -27,6 +27,7 @@ jobs:
       - working-directory: ${{ matrix.client }}
         run: |
           set -euo pipefail
+          git -C .. submodule update --init --depth 1 -- core
           git submodule update --init --recursive --depth 1 -- MediaServiceCore SharedModules
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           mkdir ../packages

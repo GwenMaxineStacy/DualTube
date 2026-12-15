@@ -10,3 +10,6 @@
 [submodule "mobile/MediaServiceCore"]
 	path = mobile/MediaServiceCore
 	url = https://github.com/aleixrodriala/MediaServiceCore
+[submodule "core"]
+	path = core
+	url = https://github.com/GwenMaxineStacy/AISubtitleCore.git
