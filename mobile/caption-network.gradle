@@ -63,6 +63,7 @@ project(':youtubeapi') { api ->
         api.android.sourceSets.main.java {
             setSrcDirs([generated.get().asFile])
         }
+        api.android.sourceSets.main.kotlin.setSrcDirs([generated.get().asFile])
         api.tasks.named('preBuild').configure { dependsOn prepare }
     }
 }
