@@ -4,5 +4,8 @@
   {"package":"io.github.gwenmaxinestacy.dualtube.mobile","versionCode":114514,"versionName":"1.0.0","arm64":true},
   {"package":"io.github.gwenmaxinestacy.dualtube.tv","versionCode":114514,"versionName":"1.0.1"},
   {"package":"io.github.gwenmaxinestacy.dualtube.tv.beta","versionCode":114514,"versionName":"1.0.1"},
-  {"package":"io.github.gwenmaxinestacy.dualtube.mobile","versionCode":114514,"versionName":"1.0.1","arm64":true}
+  {"package":"io.github.gwenmaxinestacy.dualtube.mobile","versionCode":114514,"versionName":"1.0.1","arm64":true},
+  {"package":"io.github.gwenmaxinestacy.dualtube.tv","versionCode":114514,"versionName":"1.0.2"},
+  {"package":"io.github.gwenmaxinestacy.dualtube.tv.beta","versionCode":114514,"versionName":"1.0.2"},
+  {"package":"io.github.gwenmaxinestacy.dualtube.mobile","versionCode":114514,"versionName":"1.0.2","arm64":true}
 ]

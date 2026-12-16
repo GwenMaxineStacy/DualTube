@@ -474,12 +474,6 @@ public class AppDialogUtil {
             options.add(UiOptionItem.from(String.format("%s%%", scalePercent),
                     optionItem -> {
                         playerData.setPlayerVolume(scale);
-                        //playerTweaksData.setPlayerAutoVolumeEnabled(scalePercent == 100);
-
-                        if (scalePercent > 100) {
-                            MessageHelpers.showLongMessage(context, R.string.volume_boost_warning);
-                        }
-
                         onSetCallback.run();
                     },
                     Helpers.floatEquals(scale, playerData.getPlayerVolume())));

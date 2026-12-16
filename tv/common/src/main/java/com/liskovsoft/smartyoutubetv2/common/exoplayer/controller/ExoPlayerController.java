@@ -461,18 +461,22 @@ public class ExoPlayerController implements Player.EventListener, LiveStateProvi
         setVolume(PlayerData.instance(mContext).getPlayerVolume());
     }
 
+    static float tvOutputVolume(float manual) {
+        return AudioPolicy.outputVolume(Math.min(manual, 3f) * 0.1f);
+    }
+
     public void setVolume(float volume) {
         if (mPlayer==null || !(volume>=0)) return;
         userVolume=Math.min(volume,3f);
         Video video=getVideo();
         boolean normalize=video!=null && PlayerTweaksData.instance(mContext).isPlayerAutoVolumeEnabled();
         float gain=normalize ? AudioPolicy.gain(video.loudnessDb) : 1f;
-        float level=AudioPolicy.outputVolume(userVolume);
+        float level=tvOutputVolume(userVolume);
         if ((mContext.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0) {
             android.util.Log.d("DualTubeLevel","manual="+userVolume+" db="+(video==null ? Float.NaN : video.loudnessDb)
                     +" normalize="+normalize+" target="+AudioPolicy.target()+" gain="+gain+" level="+level);
         }
-        audioOutput.setVolumeBoost(userVolume,gain);
+        audioOutput.setVolumeBoost(level,gain);
         mPlayer.setVolume(level);
     }
     
