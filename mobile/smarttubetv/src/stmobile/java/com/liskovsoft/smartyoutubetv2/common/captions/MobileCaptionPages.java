@@ -58,7 +58,7 @@ public final class MobileCaptionPages {
                     prefs.edit().putInt("mode",value).apply();
                     CaptionTranslator.reload();
                 }));
-        rows.add(toggle("punctuate",label("AI punctuation in original mode","AI 断句（仅原文模式，不翻译）"),false));
+        rows.add(toggle("punctuate",label("AI punctuation in original mode","AI 断句（仅原文模式，不翻译）"),DEFAULT_ORIGINAL_PUNCTUATION));
         rows.add(SettingsRow.action(CaptionStyle.title(),null,page -> CaptionStyle.edit(page.requireActivity())));
         rows.add(SettingsRow.header(label("AI translation","AI 翻译")));
         rows.add(SettingsRow.page(service,() -> configured() ? prefs.getString("model","") : label("Not configured","尚未配置"),"ai_service"));

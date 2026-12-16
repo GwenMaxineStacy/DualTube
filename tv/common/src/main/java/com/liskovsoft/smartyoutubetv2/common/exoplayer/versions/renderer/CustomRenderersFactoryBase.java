@@ -13,17 +13,15 @@ import com.google.android.exoplayer2.video.MediaCodecVideoRenderer;
 import java.util.ArrayList;
 
 public abstract class CustomRenderersFactoryBase extends DefaultRenderersFactory {
-    private volatile float boost=1f;
+    private volatile float boost = 1f;
 
-    private final com.liskovsoft.smartyoutubetv2.common.captions.DolbyGain dolby=new com.liskovsoft.smartyoutubetv2.common.captions.DolbyGain();
-    public void setBoost(float value,float gain) { boost=value; dolby.setGain(gain); }
-    public float getBoost() { return dolby.pcmGain() * boost; }
+    public void setBoost(float value, float gain) {
+        boost = value * (gain > 0 && gain <= 2 ? gain : 1f);
+    }
+
+    public float getBoost() { return boost; }
     @Override protected AudioProcessor[] buildAudioProcessors() {
-        class Level extends BaseAudioProcessor implements com.google.android.exoplayer2.audio.DefaultAudioSink.EncodedProcessor {
-            @Override public ByteBuffer prepareEncoded(ByteBuffer input,boolean enhanced) {
-                return dolby.prepare(input,enhanced);
-            }
-
+        class Level extends BaseAudioProcessor {
             @Override public boolean configure(int rate, int channels, int pcm) {
                 return setInputFormat(rate,channels,pcm);
             }

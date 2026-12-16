@@ -2,6 +2,7 @@ package com.liskovsoft.smartyoutubetv2.common.app.presenters.settings;
 
 import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.VideoQuality;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.util.Pair;
@@ -137,6 +138,15 @@ public class PlayerSettingsPresenter extends BasePresenter<Void> {
     }
 
     private void appendVideoPresetsCategory(AppDialogPresenter settingsPresenter) {
+        List<OptionItem> limits = new ArrayList<>();
+        for (int limit : VideoQuality.OPTIONS) {
+            limits.add(UiOptionItem.from(VideoQuality.label(limit), item -> {
+                VideoQuality.save(limit);
+                mPlayerData.setTempVideoFormat(null);
+                mPlayerData.setFormat(mPlayerData.getDefaultVideoFormat());
+            }, VideoQuality.setting() == limit));
+        }
+        settingsPresenter.appendRadioCategory("最高分辨率", limits);
         OptionCategory category = AppDialogUtil.createVideoPresetsCategory(getContext());
         settingsPresenter.appendCategory(category);
     }

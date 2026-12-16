@@ -2,6 +2,7 @@ package com.newtube.mobile.ui.settings;
 
 import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.VideoQuality;
 import android.content.Context;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -267,69 +268,20 @@ final class PlayerPages {
         return new SettingsPages.Page(context.getString(R.string.mobile_settings_quality), rows);
     }
 
-    /** "Auto (up to 1080p)" or the cap the user picked, for the Video quality row on the top level. */
     static CharSequence qualitySummary(Context context) {
         SettingsRow row = defaultQuality(context);
         CharSequence text = row.summaryText();
         return text != null ? text : "";
     }
 
-    private static final String QUALITY_AUTO = "auto";
-    private static final String QUALITY_OTHER = "other";
-
-    /**
-     * YouTube-style quality choice: Auto plus one cap per resolution. Each cap is a preset (a
-     * ceiling the automatic selection stays under, 60 fps where the phone decodes it); the exact
-     * codec presets stay one level down, under Advanced > Video format. A preset picked there shows
-     * here under its own name.
-     */
     private static SettingsRow defaultQuality(Context context) {
-        PlayerData playerData = PlayerData.instance(context);
-        FormatItem current = playerData.getFormat(FormatItem.TYPE_VIDEO);
-        FormatItem auto = playerData.getDefaultVideoFormat();
-        int autoHeight = auto != null && auto.getHeight() > 0 ? auto.getHeight() : 1080;
-
-        List<VideoPreset> caps = new ArrayList<>();
-        for (int height : new int[] {2160, 1440, 1080, 720, 480, 360}) {
-            if (height == autoHeight) {
-                continue; // Auto is that cap already
-            }
-            VideoPreset preset = bestPreset(height);
-            if (preset != null) {
-                caps.add(preset);
-            }
-        }
-
-        SettingsRow.Choice<String> choice = SettingsRow.choice(context.getString(R.string.mobile_settings_default_quality));
-        choice.option(context.getString(R.string.mobile_settings_quality_auto, autoHeight),
-                context.getString(R.string.mobile_settings_quality_auto_desc), QUALITY_AUTO);
-        String currentKey = current == null || !current.isPreset() ? QUALITY_AUTO : null;
-        for (VideoPreset preset : caps) {
-            int height = preset.getHeight();
-            String description = height > autoHeight ? context.getString(R.string.mobile_settings_quality_more_data)
-                    : height <= 480 ? context.getString(R.string.mobile_settings_quality_data_saver)
-                    : context.getString(R.string.mobile_settings_quality_less_data);
-            choice.option(context.getString(R.string.mobile_settings_quality_up_to, resolutionName(height)), description, preset.name);
-            if (currentKey == null && preset.format.equals(current)) {
-                currentKey = preset.name;
-            }
-        }
-        if (currentKey == null) {
-            // A preset chosen under Advanced (another codec or frame rate): show it by name.
-            choice.option(presetLabel(presetName(current)), QUALITY_OTHER);
-            currentKey = QUALITY_OTHER;
-        }
-        String selected = currentKey;
-        return choice.bind(() -> selected, key -> {
-            if (QUALITY_AUTO.equals(key)) {
-                setFormat(playerData, playerData.getDefaultVideoFormat());
-            } else if (!QUALITY_OTHER.equals(key)) {
-                for (VideoPreset preset : caps) {
-                    if (preset.name.equals(key)) {
-                        setFormat(playerData, preset.format);
-                    }
-                }
-            }
+        SettingsRow.Choice<Integer> choice = SettingsRow.choice("最高分辨率");
+        for (int value : VideoQuality.OPTIONS) choice.option(VideoQuality.label(value), value);
+        return choice.bind(VideoQuality::setting, value -> {
+            VideoQuality.save(value);
+            PlayerData data = PlayerData.instance(context);
+            data.setTempVideoFormat(null);
+            setFormat(data, data.getDefaultVideoFormat());
         });
     }
 
@@ -341,38 +293,6 @@ final class PlayerPages {
         playerData.setFormat(format);
     }
 
-    /** The phone's best preset at a height: 60 fps first, then VP9 > AV1 > AVC, SDR only. */
-    private static VideoPreset bestPreset(int height) {
-        VideoPreset best = null;
-        int bestScore = -1;
-        for (VideoPreset preset : AppDataSourceManager.instance().getVideoPresets()) {
-            if (preset.getHeight() != height || preset.name.contains("hdr") || !Utils.isPresetSupported(preset)) {
-                continue;
-            }
-            int score = (preset.name.contains("60fps") ? 10 : 0)
-                    + (preset.isVP9Preset() ? 3 : preset.isAV1Preset() ? 2 : 1);
-            if (score > bestScore) {
-                bestScore = score;
-                best = preset;
-            }
-        }
-        return best;
-    }
-
-    private static String resolutionName(int height) {
-        return height == 2160 ? "4K (2160p)" : height == 1440 ? "1440p" : height + "p";
-    }
-
-    private static String presetName(FormatItem format) {
-        if (format != null) {
-            for (VideoPreset preset : AppDataSourceManager.instance().getVideoPresets()) {
-                if (preset.format.equals(format)) {
-                    return preset.name;
-                }
-            }
-        }
-        return format != null ? format.getHeight() + "p" : "";
-    }
 
     /** "(4K) 2160p    60fps    vp9+hdr" -> "2160p60 · VP9 HDR". */
     static String presetLabel(String name) {
@@ -644,8 +564,7 @@ final class PlayerPages {
         boolean presetSelected = current != null && current.isPreset();
         SettingsRow.Choice<Object> choice = SettingsRow.choice(context.getString(R.string.mobile_settings_video_format));
         Object auto = new Object();
-        choice.option(context.getString(R.string.mobile_settings_quality_auto,
-                playerData.getDefaultVideoFormat().getHeight()), auto);
+        choice.option("自动 · " + VideoQuality.label(VideoQuality.setting()), auto);
         Object selected = auto;
         VideoPreset[] presets = AppDataSourceManager.instance().getVideoPresets();
         for (int i = presets.length - 1; i >= 0; i--) {

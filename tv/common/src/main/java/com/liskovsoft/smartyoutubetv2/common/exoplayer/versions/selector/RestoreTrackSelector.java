@@ -19,7 +19,7 @@ public class RestoreTrackSelector extends DefaultTrackSelector {
     private TrackSelectorCallback mCallback;
 
     public interface TrackSelectorCallback {
-        Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params);
+        Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params, int[][] supports);
         Pair<Definition, MediaTrack> onSelectAudioTrack(TrackGroupArray groups, Parameters params);
         Pair<Definition, MediaTrack> onSelectSubtitleTrack(TrackGroupArray groups, Parameters params);
         void updateVideoTrackSelection(TrackGroupArray groups, Parameters params, Definition definition);
@@ -126,7 +126,7 @@ public class RestoreTrackSelector extends DefaultTrackSelector {
     protected Definition selectVideoTrack(TrackGroupArray groups, int[][] formatSupports, int mixedMimeTypeAdaptationSupports,
                                               Parameters params, boolean enableAdaptiveTrackSelection) throws ExoPlaybackException {
         if (mCallback != null) {
-            Pair<Definition, MediaTrack> resultPair = mCallback.onSelectVideoTrack(groups, params);
+            Pair<Definition, MediaTrack> resultPair = mCallback.onSelectVideoTrack(groups, params, formatSupports);
 
             if (resultPair != null) {
                 Log.d(TAG, "selectVideoTrack: choose custom video processing");

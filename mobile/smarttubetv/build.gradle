@@ -161,7 +161,7 @@ android {
         minSdk = project.ext.minSdkVersion
         targetSdk = project.ext.targetSdkVersion
         versionCode 114514
-        versionName "1.0.3"
+        versionName "1.0.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // NEWTUBE(fdroid): reproducible builds - with SOURCE_DATE_EPOCH set (F-Droid's build server
         // sets it to the commit time) the stamp is that, not the wall clock, so two builds of one
@@ -173,27 +173,8 @@ android {
         // its inclusion policy forbids self-updates that aren't an explicit opt-in.
         buildConfigField "boolean", "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"
 
-        // The content of Universal apk
         ndk {
-            abiFilters 'armeabi-v7a', 'arm64-v8a'
-            // -PemulatorAbi adds native x86_64 libs so an x86_64 AVD runs Cronet/J2V8 natively
-            // instead of through ARM translation (which inflates JS-solve and CPU timings ~10x).
-            if (project.hasProperty('emulatorAbi')) {
-                abiFilters 'x86_64'
-            }
-        }
-    }
-
-    // https://stackoverflow.com/questions/37382057/android-apk-how-to-exclude-a-so-file-from-a-3rd-party-dependency-using-gradle
-    // armeabi-v7a backward compatible with arm64-v8a, x86 -> x86_64 etc
-    splits {
-        abi {
-            enable = true
-            reset()
-            // Note, Android could soon start warning users when they run 32-bit apps
-            //include 'x86', 'x86_64', 'armeabi-v7a', 'arm64-v8a' //select ABIs to build APKs for
-            include 'armeabi-v7a', 'arm64-v8a', 'x86' // v7a main build, x86 for WSL, v8a for Pixel Tablet (no 32 bit support)
-            universalApk = true //generate an additional APK that contains all the ABIs
+            abiFilters 'arm64-v8a'
         }
     }
 

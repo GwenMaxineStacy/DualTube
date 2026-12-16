@@ -1,9 +1,14 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.selector;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.VideoQuality;
 import android.content.Context;
+import com.google.android.exoplayer2.audio.AudioCapabilities;
+import com.liskovsoft.smartyoutubetv2.common.BuildConfig;
 import android.os.Build;
 import android.text.TextUtils;
 import com.liskovsoft.smartyoutubetv2.common.captions.AudioPolicy;
+import com.liskovsoft.smartyoutubetv2.common.captions.RangePolicy;
+import com.google.android.exoplayer2.RendererCapabilities;
 import android.util.Pair;
 
 import com.google.android.exoplayer2.Format;
@@ -196,6 +201,10 @@ public class TrackSelectorManager implements TrackSelectorCallback {
 
             for (int trackIndex = 0; trackIndex < group.length; trackIndex++) {
                 Format format = group.getFormat(trackIndex);
+                if (BuildConfig.DEBUG && rendererIndex == RENDERER_INDEX_VIDEO) {
+                    android.util.Log.d("ArcFormats", "player " + format.sampleMimeType + " "
+                            + format.codecs + " height=" + format.height);
+                }
 
                 MediaTrack mediaTrack = MediaTrack.forRendererIndex(rendererIndex);
                 mediaTrack.format = format;
@@ -366,7 +375,9 @@ public class TrackSelectorManager implements TrackSelectorCallback {
     }
 
     @Override
-    public Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params) {
+    public Pair<Definition, MediaTrack> onSelectVideoTrack(TrackGroupArray groups, Parameters params, int[][] supports) {
+        initRenderer(RENDERER_INDEX_VIDEO, groups, params);
+        mRenderers[RENDERER_INDEX_VIDEO].supports = supports;
         return createRendererSelection(RENDERER_INDEX_VIDEO, groups, params);
     }
 
@@ -476,6 +487,30 @@ public class TrackSelectorManager implements TrackSelectorCallback {
             MediaTrack tmpResult = null;
 
             MediaTrack[][] mediaTracks = filterByLanguage(renderer.mediaTracks, originTrack);
+            boolean autoVideo = originTrack instanceof VideoTrack && originTrack.groupIndex < 0 &&
+                    TextUtils.isEmpty(originTrack.format.id);
+            int display = autoVideo ? RangePolicy.display(mContext) : 0;
+            if (autoVideo) {
+                int ceiling = VideoQuality.side(VideoQuality.limit(mContext));
+                if (originTrack.isPreset && originTrack.format.width > 0) {
+                    ceiling = Math.min(ceiling, Math.max(originTrack.format.width, originTrack.format.height));
+                }
+                long highest = -1;
+                for (MediaTrack[] group : mediaTracks) {
+                    if (group == null) continue;
+                    for (MediaTrack track : group) {
+                        if (track == null || track.format == null || hasPlaybackGlitch(track)) continue;
+                        int rank = videoRank(renderer, track, display);
+                        long score = VideoQuality.score(track.format.width, track.format.height, ceiling,
+                                rank, track.format.frameRate, track.format.bitrate);
+                        if (score > highest) {
+                            highest = score;
+                            result = track;
+                        }
+                    }
+                }
+                return result;
+            }
             boolean manualAudio = originTrack instanceof AudioTrack && !originTrack.isPreset &&
                     (originTrack.groupIndex >= 0 || !TextUtils.isEmpty(originTrack.format.id));
             if (manualAudio) {
@@ -570,6 +605,7 @@ public class TrackSelectorManager implements TrackSelectorCallback {
             }
             if (result instanceof AudioTrack && result.format != null && !manualAudio) {
                 int mode = AudioPolicy.mode();
+                AudioCapabilities output = mode == 0 ? DolbyPassthrough.output(mContext) : null;
                 for (MediaTrack[] group : mediaTracks) {
                     if (group == null) continue;
                     for (MediaTrack track : group) {
@@ -579,6 +615,14 @@ public class TrackSelectorManager implements TrackSelectorCallback {
                         if (candidate.channelCount != current.channelCount ||
                                 !TextUtils.equals(candidate.language, current.language) ||
                                 TrackSelectorUtil.isDrc(candidate) != TrackSelectorUtil.isDrc(current)) continue;
+                        if (mode == 0 && AudioPolicy.boosted(candidate.id) == AudioPolicy.boosted(current.id)) {
+                            int next = DolbyPassthrough.rank(output, candidate.sampleMimeType, candidate.codecs, candidate.channelCount);
+                            int previous = DolbyPassthrough.rank(output, current.sampleMimeType, current.codecs, current.channelCount);
+                            if (next != previous) {
+                                if (next > previous) result = track;
+                                continue;
+                            }
+                        }
                         if (AudioPolicy.prefer(mode, candidate.id, candidate.codecs, candidate.bitrate,
                                 current.id, current.codecs, current.bitrate)) result = track;
                     }
@@ -799,7 +843,17 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         return offset;
     }
 
+    private static int videoRank(Renderer renderer, MediaTrack track, int display) {
+        int range = TrackSelectorUtil.range(track.format);
+        if (renderer.supports == null || track.groupIndex < 0 || track.groupIndex >= renderer.supports.length ||
+                track.trackIndex < 0 || track.trackIndex >= renderer.supports[track.groupIndex].length ||
+                (renderer.supports[track.groupIndex][track.trackIndex] & RendererCapabilities.FORMAT_SUPPORT_MASK)
+                        != RendererCapabilities.FORMAT_HANDLED) return -1;
+        return RangePolicy.rank(range, display);
+    }
+
     private static class Renderer {
+        int[][] supports;
         public boolean isDisabled;
         public TrackGroupArray trackGroups;
         public MediaTrack[][] mediaTracks;
@@ -854,7 +908,7 @@ public class TrackSelectorManager implements TrackSelectorCallback {
             return false;
         }
 
-        String hdrTag = TrackSelectorUtil.isHdrFormat(format) ? "hdr" : "";
+        String hdrTag = mediaTrack instanceof VideoTrack ? TrackSelectorUtil.buildHDRString(format) : "";
 
         String formatId = format.width + format.height + format.frameRate + format.sampleMimeType + hdrTag + format.language;
         if (mediaTrack instanceof AudioTrack) formatId += "/" + format.channelCount + "/" + format.id;
@@ -867,8 +921,7 @@ public class TrackSelectorManager implements TrackSelectorCallback {
         //}
 
         if (bitrate == null || bitrate < format.bitrate || (mediaTrack instanceof AudioTrack && Math.abs(bitrate - format.bitrate) > 10_000)) {
-            int diff = mediaTrack instanceof AudioTrack ? 0 : 500_000; // video bitrate min diff
-            mBlacklist.put(formatId, format.bitrate + diff);
+            mBlacklist.put(formatId, format.bitrate);
             return true;
         }
 

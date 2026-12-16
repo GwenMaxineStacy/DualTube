@@ -61,9 +61,11 @@ final class Media3FormatConverter {
 
         switch (rendererIndex) {
             case TrackSelectorManager.RENDERER_INDEX_VIDEO:
-                return TrackFormat.createVideo(
+                TrackFormat video = TrackFormat.createVideo(
                         id, format.sampleMimeType, codecs, format.bitrate,
                         format.width, format.height, format.frameRate);
+                video.colorTransfer = format.colorInfo == null ? -1 : format.colorInfo.colorTransfer;
+                return video;
             case TrackSelectorManager.RENDERER_INDEX_AUDIO:
                 return TrackFormat.createAudio(
                         id, format.sampleMimeType, codecs, format.bitrate,

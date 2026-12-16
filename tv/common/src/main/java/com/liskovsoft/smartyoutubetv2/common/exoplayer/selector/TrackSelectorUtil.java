@@ -1,6 +1,7 @@
 package com.liskovsoft.smartyoutubetv2.common.exoplayer.selector;
 
 import android.text.TextUtils;
+import com.liskovsoft.smartyoutubetv2.common.captions.RangePolicy;
 import android.util.Pair;
 import com.google.android.exoplayer2.Format;
 import com.google.android.exoplayer2.Player;
@@ -17,11 +18,7 @@ public class TrackSelectorUtil {
     private static final String CODEC_PREFIX_VP09 = "vp09";
     private static final String CODEC_PREFIX_MP4A = "mp4a";
     private static final String CODEC_PREFIX_VORBIS = "vorbis";
-    private static final String CODEC_PREFIX_VP9_HDR = "vp9.2";
-    private static final String CODEC_SUFFIX_AV1_HDR = "10.0.110.09.18.09.0";
-    private static final String CODEC_SUFFIX_AV1_HDR2 = "10.0.110.09.16.09.0";
     private static final String CODEC_SHORT_AV1 = "av1";
-    private static final String HDR_PROFILE_ENDING = "hdr";
     private static final String SEPARATOR = ", ";
     private static final HashMap<Integer, Integer> mResolutionMap = new HashMap<>();
     // Unicode chars: https://symbl.cc/en/search/?q=mark
@@ -85,8 +82,7 @@ public class TrackSelectorUtil {
             return "";
         }
 
-        if (dolbyVision(format.sampleMimeType, format.codecs)) return "Dolby Vision";
-        return isHdrFormat(format) ? "HDR" : "";
+        return RangePolicy.label(range(format));
     }
 
     private static String buildFPSString(Format format) {
@@ -131,42 +127,27 @@ public class TrackSelectorUtil {
             return false;
         }
 
-        return isHdrFormat(format.id, format.codecs);
+        return range(format) != RangePolicy.SDR;
+    }
+
+    public static int range(Format format) {
+        return RangePolicy.detect(format.sampleMimeType, format.codecs, format.id,
+                format.colorInfo == null ? -1 : format.colorInfo.colorTransfer);
     }
 
     public static boolean isHdrFormat(String id, String codecs) {
-        return isHdrCodec(codecs) || isHdrFormat(id);
+        return RangePolicy.detect(null, codecs, id, -1) != RangePolicy.SDR;
     }
 
     public static boolean dolbyVision(String mime, String codecs) {
-        return "video/dolby-vision".equals(mime)
-                || codecs != null && codecs.matches("(dvhe|dvh1|dvav|dva1)([.].*)?");
+        return RangePolicy.vision(mime, codecs);
     }
 
     public static boolean atmos(String mime, String codecs) {
         return "audio/eac3-joc".equals(mime) || "ec+3".equals(codecs);
     }
 
-    private static boolean isHdrCodec(String codec) {
-        if (codec == null) {
-            return false;
-        }
 
-        return dolbyVision(null, codec) || codec.equals(CODEC_PREFIX_VP9_HDR) || Helpers.endsWithAny(codec, CODEC_SUFFIX_AV1_HDR, CODEC_SUFFIX_AV1_HDR2, HDR_PROFILE_ENDING);
-    }
-
-    private static boolean isHdrFormat(String id) {
-        if (id == null) {
-            return false;
-        }
-
-        // webm hdr range: 330-337
-        // mp4 hdr range: 694-701
-
-        int parsed = Helpers.parseInt(id);
-
-        return (parsed >= 330 && parsed <= 337) || (parsed >= 694 && parsed <=701);
-    }
 
     public static String extractCodec(Format format) {
         if (atmos(format.sampleMimeType, format.codecs)) return "Dolby Atmos (E-AC-3 JOC)";

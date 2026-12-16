@@ -152,16 +152,6 @@ public class MobileMainApplication extends MainApplication {
             android.util.Log.d("NetPath", "bench account-writes historyBlocked=" + !anonPings);
         }
 
-        // TTFF FIX (mobile-only, biggest click-to-play win): cap the DEFAULT video quality at 1080p
-        // instead of the fixed high rung (~4K/FHD). The first media segment + decode is then <=1080p
-        // (a 4K VP9 first frame dominates click-to-play time) and never 1440p/2160p, and phones only
-        // display ~1080p anyway. The default is a *preset* whose resolution acts as a strict
-        // selection ceiling (on media3 it maps to maxVideoSize constraints in Media3TrackAdapter),
-        // so a 1080p preset reliably caps selection on every device. Set BEFORE super.onCreate() so
-        // it's in place before PlayerData first restores state. Only changes the DEFAULT (unset) value -
-        // a resolution the user explicitly picks is still persisted and honored. TV never calls this ->
-        // TV default unchanged.
-        PlayerData.setDefaultVideoFormatMax1080(true);
 
         // Keep ALL existing TV init: Conscrypt, GlobalPreferences, multidex, the
         // global exception handler and every other View->Activity mapping.

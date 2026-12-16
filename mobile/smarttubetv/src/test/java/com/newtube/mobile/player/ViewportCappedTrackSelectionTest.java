@@ -278,7 +278,7 @@ public class ViewportCappedTrackSelectionTest {
     }
 
     @Test
-    public void initializerSelectorUsesTheSharedCapAndLeavesTheViewportParametersAlone()
+    public void initializerUsesSharedCapWithoutForcingPhysicalDisplaySize()
             throws Exception {
         Media3PlayerInitializer initializer =
                 new Media3PlayerInitializer(org.robolectric.RuntimeEnvironment.getApplication());
@@ -290,10 +290,8 @@ public class ViewportCappedTrackSelectionTest {
         Field capField = ViewportCappedTrackSelection.Factory.class.getDeclaredField("mCap");
         capField.setAccessible(true);
         assertSame(VideoViewportCap.shared(), capField.get(factory));
-        // The cap never becomes a selector parameter (that would recreate the video stream):
-        // the viewport stays media3's physical-display default.
         DefaultTrackSelector.Parameters parameters = selector.getParameters();
-        assertTrue(parameters.isViewportSizeLimitedByPhysicalDisplaySize);
+        assertFalse(parameters.isViewportSizeLimitedByPhysicalDisplaySize);
         assertEquals(Integer.MAX_VALUE, parameters.viewportWidth);
     }
 
@@ -344,7 +342,15 @@ public class ViewportCappedTrackSelectionTest {
     }
 
     @Test
+    public void fullSizeStartsAtHighestQuality() {
+        ExoTrackSelection selection = adaptive(LADDER, new MutableMeter(500_000L));
+        select(selection, 0, Collections.emptyList());
+        assertEquals(P1080, selection.getSelectedFormat());
+    }
+
+    @Test
     public void evaluateQueueSizeReplacesStartupChunksAfterARealUpSwitch() {
+        cap.set("pip", 604, 340);
         MutableMeter meter = new MutableMeter(500_000L);
         ExoTrackSelection selection = adaptive(LADDER, meter);
         select(selection, 0, Collections.emptyList()); // first decision: INITIAL at the seed's rung
@@ -352,6 +358,7 @@ public class ViewportCappedTrackSelectionTest {
         Format startup = selection.getSelectedFormat();
         List<MediaChunk> queue = startupQueue(startup, 0, 5_000_000L, 10_000_000L, 15_000_000L);
 
+        cap.clear("pip-exit");
         meter.bitrate = 100_000_000L; // the first real transfers
         select(selection, 20_000_000L, queue);
         assertEquals(C.SELECTION_REASON_ADAPTIVE, selection.getSelectionReason());

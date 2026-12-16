@@ -40,8 +40,8 @@ jobs:
             "$sdk" "ndk;21.0.6113669" "platforms;android-37.0" "cmdline-tools;23.0"
             export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
             ./gradlew --no-daemon clean :common:testDebugUnitTest --tests '*captions.*' :smarttubetv:testStmobileDebugUnitTest --tests '*MobileGridTest' :smarttubetv:assembleStmobileRelease -PprofgenPath="$ANDROID_HOME/cmdline-tools/23.0/bin/profgen"
-            cp smarttubetv/build/outputs/apk/stmobile/release/*universal*.apk ../packages/io.github.gwenmaxinestacy.dualtube.mobile.apk
-            cp smarttubetv/build/outputs/apk/stmobile/release/*arm64-v8a*.apk ../packages/io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk
+            test "$(find smarttubetv/build/outputs/apk/stmobile/release -maxdepth 1 -name '*.apk' | wc -l)" -eq 1
+            cp smarttubetv/build/outputs/apk/stmobile/release/*.apk ../packages/io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -70,7 +70,7 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
           tools="$ANDROID_HOME/build-tools/36.0.0"
           mkdir signed
-          for suffix in tv tv.beta mobile mobile.arm64-v8a; do
+          for suffix in tv tv.beta mobile.arm64-v8a; do
             pkg="io.github.gwenmaxinestacy.dualtube.${suffix%.arm64-v8a}"
             name="io.github.gwenmaxinestacy.dualtube.$suffix.apk"
             if [[ "$suffix" == tv* ]]; then
@@ -83,6 +83,9 @@ jobs:
               cert=26a9152509af3f8ce255464991ade4898d6c85676611c27add0a391c0793affe
             fi
             "$tools/aapt" dump badging "packages/$name" | grep -F "package: name='$pkg' versionCode='114514'"
+            if [[ "$suffix" == mobile.* ]]; then
+              "$tools/aapt" dump badging "packages/$name" | grep -Fx "native-code: 'arm64-v8a'"
+            fi
             "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-pass env:PASSWORD --v4-signing-enabled false --out "signed/$name" "packages/$name"
             "$tools/apksigner" verify --print-certs "signed/$name" | grep -F "certificate SHA-256 digest: $cert"
           done

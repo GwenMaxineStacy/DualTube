@@ -1,5 +1,7 @@
 package com.newtube.mobile.player;
 
+import com.liskovsoft.smartyoutubetv2.common.captions.VideoQuality;
+
 import androidx.annotation.Nullable;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -145,8 +147,18 @@ final class ViewportCappedTrackSelection extends AdaptiveTrackSelection {
 
     @Override
     protected boolean canSelectFormat(Format format, int trackBitrate, long effectiveBitrate) {
-        return super.canSelectFormat(format, trackBitrate, effectiveBitrate)
-                && VideoViewportCap.allows(format, resolveMaxPixels());
+        int maxPixels = resolveMaxPixels();
+        if (maxPixels != Integer.MAX_VALUE || format.width <= 0) {
+            return super.canSelectFormat(format, trackBitrate, effectiveBitrate)
+                    && VideoViewportCap.allows(format, maxPixels);
+        }
+        long score = VideoQuality.score(format.width, format.height, Integer.MAX_VALUE, 0, format.frameRate, format.bitrate);
+        for (int index = 0; index < length(); index++) {
+            Format other = getFormat(index);
+            if (VideoQuality.score(other.width, other.height, Integer.MAX_VALUE, 0, other.frameRate, other.bitrate)
+                    > score && !isTrackExcluded(index, mClock.elapsedRealtime())) return false;
+        }
+        return true;
     }
 
     /** Integer.MAX_VALUE when no cap is set. Recomputed only when the window snapshot changes. */

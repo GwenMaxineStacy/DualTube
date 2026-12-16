@@ -12,6 +12,7 @@ import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection;
 
 import com.google.common.collect.ImmutableList;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
@@ -44,6 +45,16 @@ public class Media3TrackAdapterVideoTest {
     @After
     public void tearDown() {
         selector.release();
+    }
+
+    @Test
+    public void mixedAdaptiveGroupNeedsHdrFilteringEvenWhenHighestTrackIsHdr() {
+        Format hdr = hd().buildUpon().setId("335").setCodecs("vp9.2").build();
+        Format sdr = hd().buildUpon().setId("247").setCodecs("vp9").setHeight(720).build();
+        TrackGroup group = new TrackGroup(hdr, sdr);
+        int mask = 1 << android.view.Display.HdrCapabilities.HDR_TYPE_HDR10;
+        assertEquals(0, RangeTrackSelector.minimumRank(new ExoTrackSelection.Definition(group, 0, 1), mask));
+        assertTrue(RangeTrackSelector.minimumRank(new ExoTrackSelection.Definition(group, 0), mask) > 0);
     }
 
     @Test

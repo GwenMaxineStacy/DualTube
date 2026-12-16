@@ -21,6 +21,7 @@ import android.graphics.SurfaceTexture;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
 import android.os.Build;
+import com.liskovsoft.smartyoutubetv2.common.captions.RangePolicy;
 import android.view.SurfaceView;
 import androidx.media3.common.C;
 import androidx.media3.common.Tracks;
@@ -4708,23 +4709,20 @@ public class MobilePlaybackActivity extends MobileActivity
 
     private void updateVideoOutput(Tracks tracks) {
         if (Build.VERSION.SDK_INT < 24 || mPlayer == null || mVideoTexture.getParent() == null) return;
-        int[] types = getWindowManager().getDefaultDisplay().getHdrCapabilities().getSupportedHdrTypes();
         boolean hdr = false;
         for (Tracks.Group group : tracks.getGroups()) {
             for (int index = 0; index < group.length; index++) {
                 androidx.media3.common.Format format = group.getTrackFormat(index);
-                boolean vision = TrackSelectorUtil.dolbyVision(format.sampleMimeType, format.codecs);
                 int transfer = format.colorInfo == null ? -1 : format.colorInfo.colorTransfer;
-                boolean highRange = vision || transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG
-                        || (transfer == -1 && group.getType() == C.TRACK_TYPE_VIDEO
-                        && TrackSelectorUtil.isHdrFormat(format.id, format.codecs));
+                boolean highRange = group.getType() == C.TRACK_TYPE_VIDEO &&
+                        RangePolicy.detect(format.sampleMimeType, format.codecs, format.id, transfer) != RangePolicy.SDR;
                 if (BuildConfig.DEBUG && (group.isTrackSelected(index) || highRange
                         || TrackSelectorUtil.atmos(format.sampleMimeType, format.codecs))) {
                     android.util.Log.d("ArcFormats", "selected=" + group.isTrackSelected(index)
                             + " mime=" + format.sampleMimeType + " codec=" + format.codecs
                             + " transfer=" + transfer + " height=" + format.height + " supported=" + group.isTrackSupported(index));
                 }
-                if (group.isTrackSelected(index) && highRange && types.length > 0) hdr = true;
+                if (group.isTrackSelected(index) && highRange) hdr = true;
             }
         }
         useHdrSurface(hdr);

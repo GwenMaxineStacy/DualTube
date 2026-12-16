@@ -180,7 +180,7 @@ public class Media3PlayerInitializer {
         // NEWTUBE(viewport): same stock AdaptiveTrackSelection knobs; the subclass adds the
         // PiP/mini-card rung cap (VideoViewportCap, process-wide so it survives this engine
         // restart's fresh selector) and the startup-chunk replacement.
-        DefaultTrackSelector trackSelector = new DefaultTrackSelector(
+        DefaultTrackSelector trackSelector = new RangeTrackSelector(
                 mContext,
                 new ViewportCappedTrackSelection.Factory(
                         ABR_UP_SWITCH_MS,
@@ -189,15 +189,9 @@ public class Media3PlayerInitializer {
                         AdaptiveTrackSelection.DEFAULT_BANDWIDTH_FRACTION,
                         VideoViewportCap.shared()));
 
-        // 1080p Auto ceiling, mobile default; an explicit user pick overrides it (the track
-        // adapter lifts the constraints when pinning a track). Square, so it means "1080p" in
-        // both orientations: media3 checks width <= max AND height <= max with no rotation, and
-        // 1920x1080 left a vertical video's 1080p (1080x1920) and 720p (720x1280) out - vertical
-        // videos topped out at 608x1080, which YouTube calls 480p (VideoRung).
-        int ceiling = VideoRung.ceilingSide(1080);
         trackSelector.setParameters(trackSelector.buildUponParameters()
-                .setMaxVideoSize(ceiling, ceiling)
-                .setExceedVideoConstraintsIfNecessary(true));
+                .clearViewportSizeConstraints()
+                .setExceedVideoConstraintsIfNecessary(false));
 
         return trackSelector;
     }

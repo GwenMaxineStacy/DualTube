@@ -213,9 +213,11 @@ class Media3TrackAdapter {
         if (isAutoTarget(item)) {
             builder.clearOverridesOfType(C.TRACK_TYPE_VIDEO);
             // A square ceiling: the preset's class in either orientation (see VideoRung).
-            int ceiling = VideoRung.ceilingSide(VideoRung.classHeight(item.getWidth(), item.getHeight()));
+            int ceiling = item.isPreset() ? VideoRung.ceilingSide(VideoRung.classHeight(item.getWidth(), item.getHeight()))
+                    : Integer.MAX_VALUE;
             builder.setMaxVideoSize(ceiling, ceiling);
-            builder.setMaxVideoFrameRate(item.getFrameRate() > 0 ? Math.round(item.getFrameRate()) + 1 : Integer.MAX_VALUE);
+            builder.setMaxVideoFrameRate(item.isPreset() && item.getFrameRate() > 0
+                    ? Math.round(item.getFrameRate()) + 1 : Integer.MAX_VALUE);
             // Soft preference; media3 falls back to whatever the stream actually has.
             MediaTrack track = item.getTrack();
             String codec = track != null && track.format != null ? track.format.codecs : null;
@@ -336,9 +338,16 @@ class Media3TrackAdapter {
                     if (!group.isTrackSupported(index)) continue;
                     androidx.media3.common.Format current = best.group.getTrackFormat(best.trackIndex);
                     androidx.media3.common.Format candidate = group.getTrackFormat(index);
-                    if (candidate.channelCount != current.channelCount ||
-                            !TextUtils.equals(Media3FormatConverter.pickLanguage(candidate), Media3FormatConverter.pickLanguage(current)) ||
+                    if (!TextUtils.equals(Media3FormatConverter.pickLanguage(candidate), Media3FormatConverter.pickLanguage(current)) ||
                             String.valueOf(candidate.id).endsWith("-drc") != String.valueOf(current.id).endsWith("-drc")) continue;
+                    if (mode == 0 && AudioPolicy.boosted(candidate.id) == AudioPolicy.boosted(current.id)) {
+                        boolean joc = AudioPolicy.nativeJoc(candidate.sampleMimeType, candidate.codecs);
+                        if (joc != AudioPolicy.nativeJoc(current.sampleMimeType, current.codecs)) {
+                            if (joc && candidate.channelCount >= current.channelCount) best = new TrackLocation(group, index);
+                            continue;
+                        }
+                    }
+                    if (candidate.channelCount != current.channelCount) continue;
                     if (AudioPolicy.prefer(mode, candidate.id, candidate.codecs, candidate.bitrate,
                             current.id, current.codecs, current.bitrate)) best = new TrackLocation(group, index);
                 }

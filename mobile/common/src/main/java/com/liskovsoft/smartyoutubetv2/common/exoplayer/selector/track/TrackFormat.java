@@ -26,6 +26,7 @@ public final class TrackFormat {
     public int width = NO_VALUE;
     public int height = NO_VALUE;
     public float frameRate = NO_VALUE;
+    public int colorTransfer = NO_VALUE;
     public int bitrate = NO_VALUE;
     public String language;
     public int channelCount = NO_VALUE;

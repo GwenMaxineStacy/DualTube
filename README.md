@@ -6,12 +6,12 @@ DualTube 是一款支持双语字幕的 Android YouTube 客户端。你可以用
 
 ## 选包与迁移
 
-不确定设备架构时，选择对应设备的通用版。电视测试版使用独立包名，可以和电视正式版同时安装。
+手机和平板仅构建 ARM64 版。电视端保留通用版，电视测试版使用独立包名，可以和电视正式版同时安装。
 
 | 设备 | 安装包 |
 | --- | --- |
 | 电视 | [通用版](https://github.com/GwenMaxineStacy/DualTube/releases/latest/download/io.github.gwenmaxinestacy.dualtube.tv.apk) |
-| 手机和平板 | [通用版](https://github.com/GwenMaxineStacy/DualTube/releases/latest/download/io.github.gwenmaxinestacy.dualtube.mobile.apk) · [ARM64](https://github.com/GwenMaxineStacy/DualTube/releases/latest/download/io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk) |
+| 手机和平板 | [ARM64](https://github.com/GwenMaxineStacy/DualTube/releases/latest/download/io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk) |
 | 测试通道 | [电视测试版](https://github.com/GwenMaxineStacy/DualTube/releases/latest/download/io.github.gwenmaxinestacy.dualtube.tv.beta.apk) |
 
 从 SmartTube 或 NewTube 迁移时，DualTube 会与旧应用并存。请在 DualTube 中重新登录并配置字幕，确认播放正常后再决定是否保留旧应用。
@@ -20,9 +20,17 @@ DualTube 是一款支持双语字幕的 Android YouTube 客户端。你可以用
 
 1. 首次配置建议优先接入 **Magpie**。选择 `chat` 协议，填写自己的 Magpie 接口地址（含 `/v1`）、模型名和接入令牌。也可以使用其他兼容服务。默认同时显示译文与原文，跳过配置可先看原文。
 2. 播放时按 **CC** 只切换当前视频的字幕。要记住开关状态，请在设置中修改字幕默认值。
-3. 在设置中选择双语、仅译文或仅原文，调整断句、上下文翻译和字幕位置，或导出 SRT。仅看原文时可以单独启用 AI 断句。
+3. 默认显示双语字幕。切换到仅原文时，AI 断句默认开启，不请求字幕翻译。手动关闭后会记住选择。未配置 AI 时仍可查看原文。
 
 AI 断句和翻译会将字幕文本发送给你配置的服务。开启**语境摘要**还会发送完整字幕、标题和简介。建议使用 HTTPS。局域网 HTTP 会以明文传输密钥和文本。
+
+## v1.0.4 更新
+
+电视端在「设置 → 视频播放器 → 最高分辨率」，手机和平板在「设置 → 视频画质 → 最高分辨率」调整。默认 4K，可选跟随屏幕、360p 至 8K 或不限制。跟随屏幕按系统报告的显示模式计算，部分 4K 电视可能只报告 1080p。
+
+自动播放在可解码的音视频组合中优先选更高分辨率，同档依次比较 HDR、帧率和码率。4K SDR 优先于 1080p HDR。全尺寸播放优先最高画质，网络较慢时可降低上限。手动指定视频轨道仍可用。重新选择最高分辨率会恢复自动模式。
+
+两端按设备和片源能力选择 HDR 与杜比视界，电视端支持兼容设备的杜比全景声直通。原声字幕默认启用 AI 断句，可在设置中关闭。手机和平板安装包仅支持 ARM64。
 
 ## v1.0.3 更新
 
@@ -48,13 +56,21 @@ AI 断句期间先用本地规则合句。等待超过 1.5 秒后，播放器可
 
 ## 在安卓设备上共享 Magpie 配置
 
-支持此功能的电视端和移动端会在进程启动时读取 `Settings.Global` 中的 `magpie_ai_config`。用 PowerShell 在每台设备上写入一次，卸载客户端后仍可保留。请替换示例地址和模型名。
+每台设备只需配置一次。Android 将 `magpie_ai_config` 保存到系统全局设置（`Settings.Global`），正常重启手机或电视后通常仍会保留，无需重新连接电脑。恢复出厂设置后需要重新写入。
+
+在手机上开启 USB 调试，连接电脑并允许调试。在仓库根目录打开 PowerShell，确认已安装 ADB，运行 `adb devices -l`。找到状态为 `device` 的目标设备，复制第一列序列号。将下面的序列号、接口地址和模型名替换为自己的值。
 
 ```powershell
-.\tools\Set-MagpieDefaults.ps1 -Device '设备序列号' -Base 'https://example.org/v1' -Model '模型名' -Protocol chat
+$device = '设备序列号'
+.\tools\Set-MagpieDefaults.ps1 -Device $device -Base 'https://example.org/v1' -Model '模型名' -Protocol chat
+adb -s $device shell settings get global magpie_ai_config
 ```
 
-全局 JSON 只包含 `base`、`model`、`protocol`，其他应用也可能读取。需要鉴权时，请在各客户端单独填写令牌。已有本地配置优先，手动保存或通过下方脚本写入后，该客户端使用自己的设置。未单独保存的客户端会在下次冷启动时重新读取共享值。用 `adb -s 设备序列号 shell settings delete global magpie_ai_config` 移除共享配置。
+脚本写入后会自动校验。最后一行可在设备重启并重新连接后单独执行，确认返回的 JSON 包含 `base`、`model` 和 `protocol`。如果重新打开了 PowerShell，请先重新设置 `$device`。返回 `null` 表示未读到配置。
+
+**不要把 API Key 或鉴权请求头写进全局设置**，其他应用也可能读取。完全退出并重新打开 DualTube，尚未单独配置的客户端会加载共享默认值。需要鉴权时，在每个应用中单独填写并保存令牌。手动保存或通过下方脚本写入后，该应用优先使用本地配置，不再自动跟随全局值。
+
+要移除共享默认值，执行 `adb -s $device shell settings delete global magpie_ai_config`。这不会删除各应用单独保存的配置。
 
 ### 通过 ADB 设置 AI
 
@@ -92,7 +108,7 @@ cd DualTube
 (cd mobile && ./gradlew clean :common:testDebugUnitTest --tests "*captions.*")
 ```
 
-发布时同步提高两个 `smarttubetv/build.gradle` 的三段式 `versionName`，保留 `versionCode`。向 [history.json](history.json) 追加每个包名记录，保留所有旧记录。手动运行 [签名工作流](.github/workflows/signed-release.yml)，验证 APK 后将四个文件、累计清单和 SHA256SUMS 附到对应的 `v主.次.补丁` Release 并设为 Latest。
+发布时同步提高两个 `smarttubetv/build.gradle` 的三段式 `versionName`，保留 `versionCode`。向 [history.json](history.json) 追加每个包名记录，手机和平板记录保留 `"arm64":true`，保留所有旧记录。手动运行 [签名工作流](.github/workflows/signed-release.yml)，验证 APK 后将三个 APK、累计清单和 SHA256SUMS 附到对应的 `v主.次.补丁` Release 并设为 Latest。
 
 ## 致谢与许可
 
