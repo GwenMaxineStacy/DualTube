@@ -12,6 +12,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.data.Video;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService;
 import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoStateService.State;
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
+import com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerTweaksData;
 
@@ -46,6 +47,7 @@ public class VideoStateControllerPreviousTest {
     @Before
     public void setUp() {
         Context context = RuntimeEnvironment.getApplication();
+        CaptionSettings.initialize(context);
         PlayerTweaksData.instance(context).setRememberPositionOfShortVideosEnabled(false);
         PlayerData.instance(context).setSpeedPerVideoEnabled(false); // a reset removes the state
         states = VideoStateService.instance(context);

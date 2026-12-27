@@ -1,48 +1,67 @@
-# Building DualTube
+# Building DualTube for phones and tablets
 
-Use JDK 21 and Android SDK 37. See [manual releases](../CUSTOM_FEATURES.md) for the signing and update manifest steps.
-Point `local.properties` at your SDK (`sdk.dir=...`), and clone with submodules:
+Use JDK 21 and the Android SDK platform `android-37.0` to match the
+[DualTube workflow](../../.github/workflows/signed-release.yml). Set
+`ANDROID_HOME` or put `sdk.dir` in `mobile/local.properties`.
 
-```bash
+```sh
 git clone --recurse-submodules https://github.com/GwenMaxineStacy/DualTube.git
 cd DualTube/mobile
-```
-
-`MediaServiceCore` and `SharedModules` are NewTube's forks of SmartTube's modules
-(`upstream` = yuliskov/<name>).
-
-```bash
-# Debug APK (use this for testing on a device)
 ./gradlew :smarttubetv:assembleStmobileDebug
+```
 
-# Signed distribution build (needs the private keystore.properties)
+The mobile app supports Android 7.0 (API 24) and later on **arm64-v8a**.
+It builds a single ARM64 APK. Use an ARM64 device or compatible emulator.
+The old NewTube `-PemulatorAbi` switch does not add an x86_64 variant here.
+
+Install the debug build from the `mobile` directory after substituting the device serial.
+
+```sh
+adb -s DEVICE_SERIAL install -r smarttubetv/build/outputs/apk/stmobile/debug/smarttubetv-stmobile-debug.apk
+```
+
+Without `mobile/keystore.properties`, debug builds use the debug key and
+`io.github.gwenmaxinestacy.dualtube.mobile.debug`. They can coexist with the
+release app. With a release keystore configured, debug uses the release
+identity. Check the installed package and signature before replacing an app.
+
+## Tests and release builds
+
+```sh
+./gradlew :common:testDebugUnitTest \
+  :smarttubetv:testStmobileDebugUnitTest \
+  :sabr-media3:testDebugUnitTest \
+  :slidableactivity:testDebugUnitTest
 ./gradlew :smarttubetv:assembleStmobileRelease
-
-# Output, per ABI plus universal:
-#   smarttubetv/build/outputs/renamed_apks/stmobileDebug/
-#   smarttubetv/build/outputs/renamed_apks/stmobileRelease/
 ```
 
-Install on a connected device, always naming the device:
+The four test tasks include the DASH manifest equivalence tests. The separate
+`SourceBuildCpuBenchTest` is opt-in and skips when `NEWTUBE_BENCH_DIR` is unset.
+To reproduce it without writing into a submodule, run the following in a POSIX
+shell from `mobile/`. The benchmark reads local player responses and writes
+timings and manifest dumps to the temporary directory. Keep these dumps local.
 
-```bash
-adb -s DEVICE_SERIAL install -r smarttubetv/build/outputs/renamed_apks/stmobileDebug/NewTube_<version>_universal.apk
+```sh
+bench_dir="$(mktemp -d)" || exit 1
+cp MediaServiceCore/youtubeapi/src/test/resources/video_info/player_2026_09/*.json "$bench_dir/" || exit 1
+NEWTUBE_BENCH_DIR="$bench_dir" ./gradlew --rerun-tasks :smarttubetv:testStmobileDebugUnitTest
 ```
 
-On an x86_64 emulator, add `-PemulatorAbi` so Cronet and J2V8 run natively.
+Gradle writes the release APK under `smarttubetv/build/outputs/apk/stmobile/release/`.
+Without the private keystore, this APK is unsigned. The repository workflow
+checks the unsigned APK against [history.json](../../history.json) and signs
+it in a separate job. It uses NDK `21.0.6113669` and passes the path to
+`profgen` from command-line tools 23.0 to embed the install-time ART profile.
+Local builds can proceed without the embedded profile.
 
-Without the private signing key, debug builds use a separate `.debug` application ID, so
-they install next to a release build. Never uninstall a daily-driver install to work
-around a signature mismatch: you would lose its data.
+The convenience copies under `smarttubetv/build/outputs/renamed_apks/` retain
+the upstream prefix, e.g. `stmobileDebug/NewTube_1.0.5_arm64-v8a.apk` for
+version 1.0.5. The distributed file is
+`io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk`.
+Follow the [repository release instructions](../../README.md#构建测试与发布).
 
-## Where things are
+## Source layout
 
-- `smarttubetv/src/stmobile/`: the phone interface (Android Views + Material Components)
-  and the Media3 player.
-- `common/`: SmartTube's presenters, settings and account plumbing, shared with the phone UI.
-- `docs/mobile-port/STATUS.md` and `HANDOFF.md`: current state and the deep context behind
-  the player and network stack. Read HANDOFF before touching either.
-- `docs/releases/`: what each release shipped and how it was checked.
-
-The TV flavors were removed in the phone-only port. The pre-port source is kept at the
-`tv-legacy` tag and in the `upstream` remote (yuliskov/SmartTube).
+- [stmobile](../smarttubetv/src/stmobile) contains the touch UI and Media3 player.
+- [common](../common) contains presenters, settings and account code. Both clients compile the pinned [shared core](../../core).
+- [Mobile port notes](mobile-port/HANDOFF.md) and [upstream release notes](releases/) describe NewTube history. For current DualTube package names, versions and build outputs use the [app build file](../smarttubetv/build.gradle) and the root workflow.

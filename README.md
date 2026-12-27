@@ -24,6 +24,13 @@ DualTube 是一款支持双语字幕的 Android YouTube 客户端。你可以用
 
 AI 断句和翻译会将字幕文本发送给你配置的服务。开启**语境摘要**还会发送完整字幕、标题和简介。建议使用 HTTPS。局域网 HTTP 会以明文传输密钥和文本。
 
+## v1.0.5 更新
+
+- 电视端遇到长时间缓冲或网络错误时，最多连续自动重试三次。遇到服务器要求等待的情况，会按要求延后重试。同一位置反复卡住时会停止自动重载，按遥控器播放键可手动重试。
+- 电视端暂停或切换视频时会取消待执行的重试。首帧卡顿时保留用户的 DNS 和网络引擎设置。
+- 两端遇到音频、视频或来源不明的 HTTP 429、500 错误时，不再因此关闭字幕或更改高码率偏好。
+- 手机和平板取消加载时，如果请求线程已中断，播放器会停止发起备用请求，避免把这次取消误记为网络故障。
+
 ## v1.0.4 更新
 
 电视端在「设置 → 视频播放器 → 最高分辨率」，手机和平板在「设置 → 视频画质 → 最高分辨率」调整。默认 4K，可选跟随屏幕、360p 至 8K 或不限制。跟随屏幕按系统报告的显示模式计算，部分 4K 电视可能只报告 1080p。
@@ -101,12 +108,20 @@ cd DualTube
 (cd mobile && ./gradlew clean :smarttubetv:assembleStmobileRelease)
 ```
 
-在仓库根目录分别运行两端的共享字幕测试。
+发布前从仓库根目录运行以下八项 JVM 测试任务。两端的 `common` 都包含共享字幕、播放逻辑和网络恢复测试。电视端应用模块覆盖遥控器和播放按钮，移动端应用模块覆盖播放器、投屏和布局。两端分别测试 SABR 串流和滑动控件。
 
 ```sh
-(cd tv && ./gradlew clean :common:testStbetaDebugUnitTest --tests "*captions.*")
-(cd mobile && ./gradlew clean :common:testDebugUnitTest --tests "*captions.*")
+(cd tv && ./gradlew :common:testStbetaDebugUnitTest \
+  :smarttubetv:testStbetaDebugUnitTest \
+  :exoplayer-library-sabr:testStbetaDebugUnitTest \
+  :slidableactivity:testDebugUnitTest)
+(cd mobile && ./gradlew :common:testDebugUnitTest \
+  :smarttubetv:testStmobileDebugUnitTest \
+  :sabr-media3:testDebugUnitTest \
+  :slidableactivity:testDebugUnitTest)
 ```
+
+[签名工作流](.github/workflows/signed-release.yml) 在上传未签名包前运行[校验脚本的测试](tools/test_check_release.py)，本地可在仓库根目录执行 `python3 -B tools/test_check_release.py`。随后[校验脚本](tools/check_release.py)会拒绝可调试的 APK，并将包名、版本代码和版本名与[累计清单](history.json)比对。电视正式版和测试版都应包含 ARMv7 和 ARM64，移动端只含 ARM64。签名作业再检查证书指纹。移动端的调试安装、产物位置和可选的离线基准测试见[本地构建说明](mobile/docs/BUILDING.md)。
 
 发布时同步提高两个 `smarttubetv/build.gradle` 的三段式 `versionName`，保留 `versionCode`。向 [history.json](history.json) 追加每个包名记录，手机和平板记录保留 `"arm64":true`，保留所有旧记录。手动运行 [签名工作流](.github/workflows/signed-release.yml)，验证 APK 后将三个 APK、累计清单和 SHA256SUMS 附到对应的 `v主.次.补丁` Release 并设为 Latest。
 

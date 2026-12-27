@@ -85,6 +85,8 @@ public class Media3ResumeSeekTest {
                         case "getPlaybackState": return Player.STATE_BUFFERING;
                         case "getPlayWhenReady": return true;
                         case "getMediaItemCount": return 0;
+                        case "getAudioFormat": return null; // No track when the player is attached.
+                        case "setVolume": return null;
                         case "addListener":
                         case "addAnalyticsListener": return null;
                         default: throw new AssertionError("Unexpected player call: " + method.getName());

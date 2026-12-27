@@ -95,6 +95,56 @@ public class StartupFailoverDataSourceTest {
     }
 
     @Test
+    public void cancelledPrimaryDoesNotLaunchAnotherTransportOnTimeout() throws IOException {
+        FakeTransports transports = new FakeTransports();
+        transports.primaryBehavior = Behavior.INTERRUPTED_TIMEOUT;
+        RecordingCallbacks callbacks = new RecordingCallbacks(early(3_100));
+        StartupFailoverDataSource source = newSource(transports, callbacks);
+        assertInterruptedOpen(source);
+        assertEquals(0, transports.fallbacksCreated);
+        assertEquals(0, callbacks.earlyTimeouts);
+        assertEquals(0, callbacks.primaryFaults);
+        assertTrue(mScheduledDelays.isEmpty());
+    }
+
+    @Test
+    public void cancelledWhenClosingPrimaryDoesNotFailOverOrCloseTwice() throws IOException {
+        FakeTransports transports = new FakeTransports();
+        transports.primaryBehavior = Behavior.INTERRUPTED_ON_CLOSE;
+        RecordingCallbacks callbacks = new RecordingCallbacks(early(3_100));
+        StartupFailoverDataSource source = newSource(transports, callbacks);
+        assertInterruptedOpen(source);
+        assertEquals(1, transports.primaries.get(0).closes);
+        assertEquals(0, transports.fallbacksCreated);
+        assertEquals(0, callbacks.earlyTimeouts);
+    }
+
+    @Test
+    public void cancelledFallbackDoesNotReportAnOutage() throws IOException {
+        FakeTransports transports = new FakeTransports();
+        transports.primaryBehavior = Behavior.SILENT;
+        transports.fallbackBehavior = Behavior.INTERRUPTED_TIMEOUT;
+        RecordingCallbacks callbacks = new RecordingCallbacks(early(3_100));
+        StartupFailoverDataSource source = newSource(transports, callbacks);
+        assertInterruptedOpen(source);
+        assertEquals(1, transports.fallbacksCreated);
+        assertTrue(callbacks.fallbackOutcomes.isEmpty());
+        assertEquals(0, callbacks.primaryFaults);
+    }
+
+    private void assertInterruptedOpen(StartupFailoverDataSource source) throws IOException {
+        try {
+            IOException error = assertThrows(IOException.class, () -> source.open(INIT));
+            assertTrue(Thread.currentThread().isInterrupted());
+            assertFalse(MediaStartupTimeoutException.isInChain(error));
+            assertEquals("cancelled during timeout", error.getMessage());
+        } finally {
+            Thread.interrupted(); // do not leak our simulated loader cancellation into other tests
+            source.close();
+        }
+    }
+
+    @Test
     public void silentPrimaryFailsOverInsideTheSameOpen() throws IOException {
         FakeTransports transports = new FakeTransports();
         transports.primaryBehavior = Behavior.SILENT;
@@ -435,7 +485,10 @@ public class StartupFailoverDataSourceTest {
                 Collections.emptyMap(), INIT, new byte[0]);
     }
 
-    private enum Behavior { ANSWER, SILENT, SILENT_OKHTTP, HANG_UNTIL_ABORTED, HTTP_403 }
+    private enum Behavior {
+        ANSWER, SILENT, SILENT_OKHTTP, INTERRUPTED_TIMEOUT, INTERRUPTED_ON_CLOSE,
+        HANG_UNTIL_ABORTED, HTTP_403
+    }
 
     private final class FakeTransports implements StartupFailoverDataSource.Transports {
         Behavior primaryBehavior = Behavior.ANSWER;
@@ -522,6 +575,13 @@ public class StartupFailoverDataSourceTest {
         public long open(DataSpec dataSpec) throws IOException {
             opens++;
             switch (mBehavior) {
+                case INTERRUPTED_TIMEOUT:
+                case INTERRUPTED_ON_CLOSE:
+                    mClock.addAndGet(mBudgetMs);
+                    if (mBehavior == Behavior.INTERRUPTED_TIMEOUT) {
+                        Thread.currentThread().interrupt();
+                    }
+                    throw new SocketTimeoutException("cancelled during timeout");
                 case SILENT:
                     mClock.addAndGet(mBudgetMs);
                     throw new CronetDataSource.OpenException(
@@ -570,6 +630,9 @@ public class StartupFailoverDataSourceTest {
         @Override
         public void close() {
             closes++;
+            if (mBehavior == Behavior.INTERRUPTED_ON_CLOSE) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

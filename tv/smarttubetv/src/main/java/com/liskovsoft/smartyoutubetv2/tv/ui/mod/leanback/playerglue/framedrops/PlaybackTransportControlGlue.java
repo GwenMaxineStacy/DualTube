@@ -227,6 +227,10 @@ public class PlaybackTransportControlGlue<T extends PlayerAdapter>
         return false;
     }
 
+    /** User controls only. Seek previews also pause and resume the adapter internally. */
+    protected void onPlayPauseClicked(boolean play) {
+    }
+
     void onUpdatePlaybackStatusAfterUserAction() {
         updatePlaybackState(mIsPlaying);
 
@@ -255,9 +259,11 @@ public class PlaybackTransportControlGlue<T extends PlayerAdapter>
             if (canPause && mIsPlaying) {
                 mIsPlaying = false;
                 pause();
+                onPlayPauseClicked(false);
             } else if (canPlay && !mIsPlaying) {
                 mIsPlaying = true;
                 play();
+                onPlayPauseClicked(true);
             }
             onUpdatePlaybackStatusAfterUserAction();
             handled = true;

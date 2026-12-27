@@ -762,4 +762,5 @@
     <plurals name="seconds">
         <item quantity="other">%s 秒</item>
     </plurals>
+    <string name="msg_player_retry_play">播放中断，按播放键重试。</string>
 </resources>

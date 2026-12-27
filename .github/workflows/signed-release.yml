@@ -32,17 +32,31 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           mkdir ../packages
           if [[ '${{ matrix.client }}' == tv ]]; then
-            "$sdk" "ndk;21.0.6113669" "platforms;android-34" "build-tools;30.0.3"
-            ./gradlew --no-daemon clean :common:testStbetaDebugUnitTest --tests '*captions.*' :smarttubetv:assembleStbetaRelease :smarttubetv:assembleStstableRelease
+            "$sdk" "ndk;21.0.6113669" "platforms;android-34" "build-tools;30.0.3" "build-tools;36.0.0"
+            ./gradlew --no-daemon clean \
+              :common:testStbetaDebugUnitTest \
+              :smarttubetv:testStbetaDebugUnitTest \
+              :exoplayer-library-sabr:testStbetaDebugUnitTest \
+              :slidableactivity:testDebugUnitTest \
+              :smarttubetv:assembleStbetaRelease :smarttubetv:assembleStstableRelease
             cp smarttubetv/build/outputs/apk/ststable/release/*universal*.apk ../packages/io.github.gwenmaxinestacy.dualtube.tv.apk
             cp smarttubetv/build/outputs/apk/stbeta/release/*universal*.apk ../packages/io.github.gwenmaxinestacy.dualtube.tv.beta.apk
           else
-            "$sdk" "ndk;21.0.6113669" "platforms;android-37.0" "cmdline-tools;23.0"
+            "$sdk" "ndk;21.0.6113669" "platforms;android-37.0" "cmdline-tools;23.0" "build-tools;36.0.0"
             export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-            ./gradlew --no-daemon clean :common:testDebugUnitTest --tests '*captions.*' :smarttubetv:testStmobileDebugUnitTest --tests '*MobileGridTest' :smarttubetv:assembleStmobileRelease -PprofgenPath="$ANDROID_HOME/cmdline-tools/23.0/bin/profgen"
+            ./gradlew --no-daemon clean \
+              :common:testDebugUnitTest \
+              :smarttubetv:testStmobileDebugUnitTest \
+              :sabr-media3:testDebugUnitTest \
+              :slidableactivity:testDebugUnitTest \
+              :smarttubetv:assembleStmobileRelease -PprofgenPath="$ANDROID_HOME/cmdline-tools/23.0/bin/profgen"
             test "$(find smarttubetv/build/outputs/apk/stmobile/release -maxdepth 1 -name '*.apk' | wc -l)" -eq 1
             cp smarttubetv/build/outputs/apk/stmobile/release/*.apk ../packages/io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk
           fi
+      - name: Test release checks and validate unsigned APKs
+        run: |
+          python3 -B tools/test_check_release.py
+          python3 -B tools/check_release.py "${{ matrix.client }}" packages --aapt "$ANDROID_HOME/build-tools/36.0.0/aapt"
       - uses: actions/upload-artifact@v4
         with:
           name: packages-${{ matrix.client }}

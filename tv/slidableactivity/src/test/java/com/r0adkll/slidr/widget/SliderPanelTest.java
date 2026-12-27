@@ -1,32 +1,28 @@
 package com.r0adkll.slidr.widget;
 
 import android.content.Context;
-import androidx.customview.widget.ViewDragHelper;
 import android.view.MotionEvent;
-import android.view.View;
 
 import com.r0adkll.slidr.model.SlidrConfig;
 import com.r0adkll.slidr.model.SlidrPosition;
+import com.r0adkll.slidr.util.ViewDragHelper;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
-import org.mockito.Matchers;
 import org.mockito.Mock;
 import org.mockito.Mockito;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
+import org.mockito.junit.MockitoJUnitRunner;
+
+import java.lang.reflect.Field;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.when;
-import static org.mockito.internal.util.reflection.Whitebox.setInternalState;
 
 /**
  * Created by farid on 18/01/16.
  */
-@RunWith(PowerMockRunner.class)
-@PrepareForTest({View.class})
+@RunWith(MockitoJUnitRunner.class)
 public class SliderPanelTest {
 
     @Mock
@@ -50,15 +46,17 @@ public class SliderPanelTest {
 
 
     @Test
-    public void testOnInterceptTouchEvent_whenNotLoacked_edgeOnly() throws Exception {
+    public void testOnInterceptTouchEvent_whenNotLocked_edgeOnly() throws Exception {
         //given
         SliderPanel sliderPanel = Mockito.spy(new SliderPanel(context));
-        PowerMockito.when(sliderPanel, "getWidth").thenReturn(10);
+        when(sliderPanel.getWidth()).thenReturn(10);
 
         SlidrConfig slidrConfig = Mockito.mock(SlidrConfig.class);
         when(slidrConfig.isEdgeOnly()).thenReturn(true);
         when(slidrConfig.getPosition()).thenReturn(SlidrPosition.LEFT);
-        when(slidrConfig.getEdgeSize(Matchers.anyInt())).thenReturn(10.1f);
+        when(slidrConfig.getEdgeSize(10)).thenReturn(10.1f);
+        ViewDragHelper dragHelper = Mockito.mock(ViewDragHelper.class);
+        setInternalState(sliderPanel, "dragHelper", dragHelper);
 
         setInternalState(sliderPanel, "isLocked", false);
         setInternalState(sliderPanel, "config", slidrConfig);
@@ -68,6 +66,7 @@ public class SliderPanelTest {
 
         //then
         assertFalse("Result must be false", result);
+        Mockito.verify(dragHelper).shouldInterceptTouchEvent(motionEvent);
     }
 
     @Test
@@ -106,13 +105,19 @@ public class SliderPanelTest {
         setInternalState(sliderPanel, "isLocked", false);
 
         ViewDragHelper viewDragHelper = Mockito.mock(ViewDragHelper.class);
-        PowerMockito.doThrow(new IllegalArgumentException()).when(viewDragHelper).processTouchEvent(motionEvent);
+        Mockito.doThrow(new IllegalArgumentException()).when(viewDragHelper).processTouchEvent(motionEvent);
         setInternalState(sliderPanel, "dragHelper", viewDragHelper);
 
         //when
         boolean result = sliderPanel.onTouchEvent(motionEvent);
 
         //then
-        assertFalse("Result must be false when not locked but exception occured during processTouchEvent()", result);
+        assertFalse("Result must be false when processTouchEvent throws", result);
+    }
+
+    private static void setInternalState(SliderPanel panel, String name, Object value) throws Exception {
+        Field field = SliderPanel.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(panel, value);
     }
 }

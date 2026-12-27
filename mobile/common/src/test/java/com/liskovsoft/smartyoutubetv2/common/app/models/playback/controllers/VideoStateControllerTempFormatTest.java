@@ -11,6 +11,7 @@ import com.liskovsoft.smartyoutubetv2.common.app.models.playback.service.VideoSt
 import com.liskovsoft.smartyoutubetv2.common.app.views.PlaybackView;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.ExoFormatItem;
 import com.liskovsoft.smartyoutubetv2.common.exoplayer.selector.FormatItem;
+import com.liskovsoft.smartyoutubetv2.common.captions.CaptionSettings;
 import com.liskovsoft.smartyoutubetv2.common.prefs.PlayerData;
 
 import org.junit.Before;
@@ -41,6 +42,7 @@ public class VideoStateControllerTempFormatTest {
     @Before
     public void setUp() {
         context = RuntimeEnvironment.getApplication();
+        CaptionSettings.initialize(context);
         playerData = PlayerData.instance(context);
         VideoStateService.instance(context).getStates().clear();
 

@@ -416,36 +416,14 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
         // Letting these fall through to ERROR_TYPE_SOURCE remints the URLs and reloads in place,
         // which is both cheaper and the recovery the rest of this class is built around.
         } else if (type == PlayerEventListener.ERROR_TYPE_SOURCE) {
-            // NOTE: Starts with any (url deciphered incorrectly)
-            // "Response code: 403" (poToken error, forbidden)
-            // "Response code: 404" (not sure whether below helps)
-            // "Response code: 503" (not sure whether below helps)
-            // "Response code: 400" (not sure whether below helps)
-            // "Response code: 429" (subtitle error, too many requests)
-            // "Response code: 500" (subtitle error, generic server error)
+            // HTTP status alone cannot identify the failed track. Reuse the
+            // bounded, normal-delay reload for 429/500 instead of immediately rotating clients,
+            // downgrading quality, or persisting a subtitle change on an unrelated media error.
+            boolean transientHttp = hasHttpStatus(error, 429) || hasHttpStatus(error, 500);
+            if (!transientHttp) {
+                maybeRescuePinnedFormat(errorContent, rendererIndex);
+            }
 
-            // NOTE: Fixing too many requests or network issues
-            // NOTE: All these errors have unknown renderer (-1)
-            // "Unable to connect to", "Invalid NAL length", "Response code: 421",
-            // "Response code: 404", "Response code: 429", "Invalid integer size",
-            // "Unexpected ArrayIndexOutOfBoundsException", "Unexpected IndexOutOfBoundsException"
-
-            //if (Helpers.startsWithAny(errorContent, "Response code: 403")) {
-            //    YouTubeServiceManager.instance().applyNoPlaybackFix();
-            //} else if (isSubtitlesEnabled()) {
-            //    disableSubtitles(); // Response code: 429
-            //} else if (getPlayerTweaksData().isHighBitrateFormatsEnabled()) {
-            //    getPlayerTweaksData().setHighBitrateFormatsEnabled(false); // Response code: 429
-            //} else {
-            //    YouTubeServiceManager.instance().applyNoPlaybackFix(); // Response code: 403
-            //}
-
-            // NEWTUBE(pin-rescue): an explicit video-quality pin can't be excluded on the media3
-            // engine (see mPinRescueArmed) - fall it back to Auto for this video before the reload
-            // below re-pins the dead format again. No-op when no explicit pin is active.
-            maybeRescuePinnedFormat(errorContent, rendererIndex);
-
-            boolean isGeneralError = Helpers.startsWithAny(errorContent, "Response code: 429", "Response code: 500");
             boolean gvsForbidden = hasHttpStatus(error, 403);
             // NEWTUBE(startup-failover): the media host of a fresh source never answered on any
             // transport the source layer tried (zero bytes, no HTTP status). That is a verdict on
@@ -455,10 +433,10 @@ public class ErrorFixerController extends BasePlayerController implements OnLong
             // fresh URLs from the same client; a repeat escalates through the normal ring below.
             boolean transportOnly = !gvsForbidden && mConsecutiveAutoFixCount <= 1
                     && MediaStartupTimeoutException.isInChain(error);
-            if (isGeneralError && isSubtitlesEnabled()) {
-                disableSubtitles(); // Response code: 429
-            } else if (isGeneralError && getPlayerTweaksData().isHighBitrateFormatsEnabled()) {
-                getPlayerTweaksData().setHighBitrateFormatsEnabled(false); // Response code: 429
+            if (transientHttp) {
+                if (rendererIndex == PlayerEventListener.RENDERER_INDEX_SUBTITLE && isSubtitlesEnabled()) {
+                    disableSubtitles();
+                }
             } else if (transportOnly) {
                 com.liskovsoft.youtubeapi.service.YouTubeMediaItemService.instance().invalidateCache();
                 freshUrlsRequested = true;

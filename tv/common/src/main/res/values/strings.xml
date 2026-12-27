@@ -763,4 +763,5 @@
         <item quantity="one">%s second</item>
         <item quantity="other">%s seconds</item>
     </plurals>
+    <string name="msg_player_retry_play">Playback interrupted. Press Play to retry.</string>
 </resources>

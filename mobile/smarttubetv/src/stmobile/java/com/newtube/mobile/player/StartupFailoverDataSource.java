@@ -179,7 +179,9 @@ final class StartupFailoverDataSource implements DataSource {
             return length;
         } catch (IOException e) {
             long waitedMs = mClock.getAsLong() - startMs;
-            if (!isNoResponseTimeout(e)) {
+            // Media3 interrupts a cancelled load. A timeout racing that interrupt is not
+            // evidence against the transport and must not start another request for this item.
+            if (Thread.currentThread().isInterrupted() || !isNoResponseTimeout(e)) {
                 throw e;
             }
             if (earlyDecision == null) {
@@ -188,6 +190,10 @@ final class StartupFailoverDataSource implements DataSource {
             // Budget spent without a single header: abandon this transport's request (close
             // cancels a pending Cronet UrlRequest) and try the other path for the same bytes.
             closeQuietly(source);
+            mCurrent = null;
+            if (Thread.currentThread().isInterrupted()) {
+                throw e;
+            }
             mCallbacks.onEarlyTimeout(dataSpec, earlyDecision, waitedMs, e);
             AbortableLeg leg = mTransports.fallback();
             if (leg == null) {
@@ -217,6 +223,9 @@ final class StartupFailoverDataSource implements DataSource {
         } catch (IOException e) {
             boolean expired = !state.compareAndSet(LEG_PENDING, LEG_DONE);
             deadline.cancel(false);
+            if (Thread.currentThread().isInterrupted()) {
+                throw e;
+            }
             long legMs = mClock.getAsLong() - legStartMs;
             long totalMs = mClock.getAsLong() - startMs;
             boolean noResponse = expired || isNoResponseTimeout(e);

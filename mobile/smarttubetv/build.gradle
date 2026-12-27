@@ -30,9 +30,11 @@ abstract class CopyRenamedApks extends DefaultTask {
     @Internal
     abstract Property<BuiltArtifactsLoader> getBuiltArtifactsLoader()
 
-    /** Goes between the version and the ABI: "" normally, "fdroid_" for -Pfdroid builds. */
     @Input
     abstract Property<String> getNameTag()
+
+    @Input
+    abstract Property<String> getSingleApkAbi()
 
     @TaskAction
     void copyApks() {
@@ -46,7 +48,7 @@ abstract class CopyRenamedApks extends DefaultTask {
         }
 
         builtArtifacts.elements.each { artifact ->
-            def abi = artifact.filters.find { it.filterType.toString() == 'ABI' }?.identifier ?: 'universal'
+            def abi = artifact.filters.find { it.filterType.toString() == 'ABI' }?.identifier ?: singleApkAbi.get()
             def version = artifact.versionName ?: 'unknown'
             def outputFile = new File(outputDirectory, "NewTube_${version}_${nameTag.get()}${abi}.apk")
             Files.copy(new File(artifact.outputFile).toPath(), outputFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -123,6 +125,8 @@ abstract class EmbeddedArtProfileTask extends DefaultTask {
     }
 }
 
+// ndk.abiFilters restricts this single APK even though AGP reports no ABI split filter.
+def mobileAbi = 'arm64-v8a'
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
@@ -161,7 +165,7 @@ android {
         minSdk = project.ext.minSdkVersion
         targetSdk = project.ext.targetSdkVersion
         versionCode 114514
-        versionName "1.0.4"
+        versionName "1.0.5"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // NEWTUBE(fdroid): reproducible builds - with SOURCE_DATE_EPOCH set (F-Droid's build server
         // sets it to the commit time) the stamp is that, not the wall clock, so two builds of one
@@ -174,7 +178,7 @@ android {
         buildConfigField "boolean", "IN_APP_UPDATES", project.hasProperty('fdroid') ? "false" : "true"
 
         ndk {
-            abiFilters 'arm64-v8a'
+            abiFilters mobileAbi
         }
     }
 
@@ -301,6 +305,7 @@ androidComponents {
             // A -Pfdroid build is a different APK (updater off, Maven J2V8): its files must not
             // overwrite the regular release files when both are built in one checkout.
             nameTag.set(project.hasProperty('fdroid') ? 'fdroid_' : '')
+            singleApkAbi.set(mobileAbi)
         }
         variant.artifacts.use(copyTask).wiredWith { it.input }.toListenTo(SingleArtifact.APK.INSTANCE)
     }

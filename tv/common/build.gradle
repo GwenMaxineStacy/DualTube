@@ -57,7 +57,9 @@ dependencies {
 
     implementation 'androidx.appcompat:appcompat:' + appCompatXVersion
     testImplementation 'junit:junit:' + junitVersion
-    testImplementation 'org.robolectric:robolectric:' + robolectricVersion
+    // The pinned SharedModules default (4.6.1) uses Unsafe.defineAnonymousClass, removed in JDK 17.
+    // Keep the test manifest compatible with the API 17 minimum (newer Espresso requires 21).
+    testImplementation 'org.robolectric:robolectric:4.12.2'
 
     implementation project(':sharedutils')
     implementation project(':fragment-1.1.0')

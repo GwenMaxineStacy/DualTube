@@ -61,7 +61,9 @@ dependencies {
     implementation 'androidx.annotation:annotation:1.1.0'
     implementation 'com.google.protobuf:protobuf-javalite:' + protobufVersion
     testImplementation project(modulePrefix + 'testutils-robolectric')
-    testImplementation project(modulePrefix + 'library-sabr')
+    // Run with JDK 17, while keeping the API 17 test manifest compatible.
+    testImplementation 'org.robolectric:robolectric:4.12.2'
+    testImplementation 'org.mockito:mockito-core:5.11.0'
 }
 
 protobuf {

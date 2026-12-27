@@ -262,13 +262,12 @@ public class VideoPlayerGlue extends MaxControlsVideoPlayerGlue<PlayerAdapter> i
     }
 
     @Override
-    public void play() {
-        super.play();
-    }
-
-    @Override
-    public void pause() {
-        super.pause();
+    protected void onPlayPauseClicked(boolean play) {
+        if (play) {
+            mActionListener.onPlay();
+        } else {
+            mActionListener.onPause();
+        }
     }
 
     @Override
