@@ -55,8 +55,8 @@ it in a separate job. It uses NDK `21.0.6113669` and passes the path to
 Local builds can proceed without the embedded profile.
 
 The convenience copies under `smarttubetv/build/outputs/renamed_apks/` retain
-the upstream prefix, e.g. `stmobileDebug/NewTube_1.0.5_arm64-v8a.apk` for
-version 1.0.5. The distributed file is
+the upstream prefix, e.g. `stmobileDebug/NewTube_1.0.6_arm64-v8a.apk` for
+version 1.0.6. The distributed file is
 `io.github.gwenmaxinestacy.dualtube.mobile.arm64-v8a.apk`.
 Follow the [repository release instructions](../../README.md#构建测试与发布).
 

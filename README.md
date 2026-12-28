@@ -24,6 +24,12 @@ DualTube 是一款支持双语字幕的 Android YouTube 客户端。你可以用
 
 AI 断句和翻译会将字幕文本发送给你配置的服务。开启**语境摘要**还会发送完整字幕、标题和简介。建议使用 HTTPS。局域网 HTTP 会以明文传输密钥和文本。
 
+## v1.0.6 更新
+
+电视、手机和平板播放普通 DASH 点播时，可以自动从两个 CDN 节点并行读取同一视频段的不同部分。候选节点由当前播放地址提供，无需手动配置。播放器根据实测速度调整分工，遇到慢节点、数据不一致或并发没有收益时会退回单路。失败后的补取可能增加流量。
+
+直播、SABR、HLS、音频和字幕保持原有加载方式。适用条件和验证方法见[动态多 CDN 加载说明](media-routing/README.md)。
+
 ## v1.0.5 更新
 
 - 电视端遇到长时间缓冲或网络错误时，最多连续自动重试三次。遇到服务器要求等待的情况，会按要求延后重试。同一位置反复卡住时会停止自动重载，按遥控器播放键可手动重试。
@@ -99,7 +105,7 @@ adb -s $device shell settings get global magpie_ai_config
 
 ## 构建、测试与发布
 
-电视端使用 JDK 17，手机和平板端使用 JDK 21。两端的 `common` 模块都编译 [core](core) 子模块锁定的同一份源码。请在对应的 JDK 环境下分别执行构建命令。已有克隆拉取更新后，在仓库根目录执行 `git submodule update --init --recursive` 获取字幕组件和播放器依赖。
+电视端使用 JDK 17，手机和平板端使用 JDK 21。两端的 `common` 模块共用 [core](core) 子模块的字幕源码和 [media-routing](media-routing) 的点播选路源码。请在对应的 JDK 环境下分别执行构建命令。已有克隆拉取更新后，在仓库根目录执行 `git submodule update --init --recursive` 获取字幕组件和播放器依赖。
 
 ```sh
 git clone --recurse-submodules https://github.com/GwenMaxineStacy/DualTube.git
@@ -108,7 +114,7 @@ cd DualTube
 (cd mobile && ./gradlew clean :smarttubetv:assembleStmobileRelease)
 ```
 
-发布前从仓库根目录运行以下八项 JVM 测试任务。两端的 `common` 都包含共享字幕、播放逻辑和网络恢复测试。电视端应用模块覆盖遥控器和播放按钮，移动端应用模块覆盖播放器、投屏和布局。两端分别测试 SABR 串流和滑动控件。
+发布前从仓库根目录运行以下八项 JVM 测试任务。两端的 `common` 都包含共享字幕、播放逻辑、网络恢复和多 CDN 测试。电视端应用模块覆盖遥控器和播放按钮，移动端应用模块覆盖播放器、投屏和布局。两端分别测试 SABR 串流和滑动控件。
 
 ```sh
 (cd tv && ./gradlew :common:testStbetaDebugUnitTest \

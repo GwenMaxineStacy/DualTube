@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import io.github.dualtube.media.http.RangeHttp;
 import okhttp3.OkHttpClient;
 
 public class ExoMediaSourceFactory {
@@ -72,6 +73,7 @@ public class ExoMediaSourceFactory {
     private static final boolean USE_BANDWIDTH_METER = false;
     private TrackErrorFixer mTrackErrorFixer;
     private DataSource.Factory mMediaDataSourceFactory;
+    private DataSource.Factory mVodDataSourceFactory;
     private DataSource.Factory mSabrMediaDataSourceFactory;
 
     /**
@@ -216,7 +218,7 @@ public class ExoMediaSourceFactory {
     private MediaSource buildDashMediaSource(MediaItemFormatInfo formatInfo) {
         // Are you using FrameworkSampleSource or ExtractorSampleSource when you build your player?
         DashMediaSource dashSource = new DashMediaSource.Factory(
-                getDashChunkSourceFactory(),
+                formatInfo.isLive() ? getDashChunkSourceFactory() : getVodDashChunkSourceFactory(),
                 null
         )
                 .setLoadErrorHandlingPolicy(new DashDefaultLoadErrorHandlingPolicy())
@@ -228,13 +230,14 @@ public class ExoMediaSourceFactory {
     }
 
     private MediaSource buildMPDMediaSource(Uri uri, InputStream mpdContent) {
-        // Are you using FrameworkSampleSource or ExtractorSampleSource when you build your player?
+        StaticDashManifestParser parser = new StaticDashManifestParser();
+        DashManifest manifest = getManifest(uri, mpdContent, parser);
         DashMediaSource dashSource = new DashMediaSource.Factory(
-                getDashChunkSourceFactory(),
+                parser.wasDynamic ? getDashChunkSourceFactory() : getVodDashChunkSourceFactory(),
                 null
         )
                 .setLoadErrorHandlingPolicy(new DashDefaultLoadErrorHandlingPolicy())
-                .createMediaSource(getManifest(uri, mpdContent));
+                .createMediaSource(manifest);
         if (mTrackErrorFixer != null) {
             dashSource.addEventListener(Utils.sHandler, mTrackErrorFixer);
         }
@@ -269,8 +272,7 @@ public class ExoMediaSourceFactory {
         return parser.parse(formatInfo);
     }
 
-    private DashManifest getManifest(Uri uri, InputStream mpdContent) {
-        DashManifestParser parser = new StaticDashManifestParser();
+    private DashManifest getManifest(Uri uri, InputStream mpdContent, StaticDashManifestParser parser) {
         DashManifest result;
         try {
             result = parser.parse(uri, mpdContent);
@@ -377,6 +379,7 @@ public class ExoMediaSourceFactory {
 
     public void release() {
         mMediaDataSourceFactory = null;
+        mVodDataSourceFactory = null;
         mSabrMediaDataSourceFactory = null;
     }
 
@@ -388,6 +391,23 @@ public class ExoMediaSourceFactory {
     @NonNull
     private SabrChunkSource.Factory getSabrChunkSourceFactory() {
         return new DefaultSabrChunkSource.Factory(getSabrMediaDataSourceFactory(), MAX_SEGMENTS_PER_LOAD);
+    }
+
+    @NonNull
+    private DashChunkSource.Factory getVodDashChunkSourceFactory() {
+        if (mVodDataSourceFactory == null) {
+            DataSource.Factory primary = getMediaDataSourceFactory();
+            // Retain configured networking, but use normal platform TLS and no API interceptors.
+            OkHttpClient base = OkHttpManager.instance().getClient();
+            OkHttpClient.Builder media = new OkHttpClient.Builder()
+                    .connectionPool(base.connectionPool()).dns(base.dns())
+                    .proxy(base.proxy()).proxySelector(base.proxySelector())
+                    .proxyAuthenticator(base.proxyAuthenticator());
+            com.liskovsoft.sharedutils.okhttp.CaptionNetwork.configure(media);
+            RangeHttp helper = new RangeHttp(media.build(), USER_AGENT);
+            mVodDataSourceFactory = () -> new DashCdnDataSource(primary.createDataSource(), helper);
+        }
+        return new DefaultDashChunkSource.Factory(mVodDataSourceFactory, MAX_SEGMENTS_PER_LOAD);
     }
 
     @NonNull
@@ -418,6 +438,8 @@ public class ExoMediaSourceFactory {
 
     // EXO: 2.10 - 2.12
     private static class StaticDashManifestParser extends DashManifestParser {
+        private boolean wasDynamic;
+
         @Override
         protected DashManifest buildMediaPresentationDescription(
                 long availabilityStartTime,
@@ -432,6 +454,7 @@ public class ExoMediaSourceFactory {
                 UtcTimingElement utcTiming,
                 Uri location,
                 List<Period> periods) {
+            wasDynamic = dynamic;
             return new DashManifest(
                     availabilityStartTime,
                     durationMs,

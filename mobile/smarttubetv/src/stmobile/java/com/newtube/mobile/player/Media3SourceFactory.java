@@ -60,6 +60,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicLong;
 
+import io.github.dualtube.media.http.RangeHttp;
 import okhttp3.Call;
 import okhttp3.OkHttpClient;
 
@@ -373,6 +374,7 @@ public class Media3SourceFactory {
     private final StartupBandwidthMeter mBandwidthMeter;
     private final DataSource.Factory mHttpDataSourceFactory;
     private final DataSource.Factory mCachedDataSourceFactory;
+    private final DataSource.Factory mVodDashHttpFactory;
     @Nullable private final Cache mMediaCache;
     @Nullable private DataSource.Factory mSabrDataSourceFactory;
     private final boolean mCronetAvailable;
@@ -473,6 +475,16 @@ public class Media3SourceFactory {
             leafFactory = () -> createTransportDataSource(null, okHttpOnly, okHttp, defaultHttp);
         }
 
+        // Only the static DASH path can split a video range. Keep startup failover on its
+        // original transport, and leave the cache, readiness gate and wall swap above both legs.
+        DataSource.Factory foreground = leafFactory;
+        RangeHttp helper = new RangeHttp(mMediaOkHttpClient, USER_AGENT);
+        DataSource.Factory vodDash = () -> {
+            DashCdnDataSource source = new DashCdnDataSource(foreground.createDataSource(), helper);
+            source.addTransferListener(mBandwidthMeter);
+            return source;
+        };
+
         // NEWTUBE(debug-shaper): runtime bandwidth/fault shaping for on-device experiments
         // (see DebugMediaShaper - the Pixel 9 is the dev Mac's uplink, so radio-level
         // throttling is off-limits, and the emulator's throttle stalls instead of shaping).
@@ -480,6 +492,7 @@ public class Media3SourceFactory {
         // debug.arc.poison_once_itag); inert while the debug.arc.* props are unset.
         if (BuildConfig.DEBUG || BuildConfig.BENCHMARK) {
             leafFactory = new DebugMediaShaper.Factory(leafFactory);
+            vodDash = new DebugMediaShaper.Factory(vodDash);
         }
 
         // NEWTUBE(wall-swap): a 403 past what an armed VOD open already played waits for the
@@ -493,6 +506,7 @@ public class Media3SourceFactory {
         mHttpDataSourceFactory = GOOGLEVIDEO_RANGE_QUERY
                 ? new ResolvingDataSource.Factory(leafFactory, Media3SourceFactory::mirrorRangeIntoQuery)
                 : leafFactory;
+        mVodDashHttpFactory = GOOGLEVIDEO_RANGE_QUERY ? mHttpDataSourceFactory : MediaRepoint.wrap(vodDash);
 
         boolean bypassCache = (BuildConfig.DEBUG || BuildConfig.BENCHMARK)
                 && "off".equals(DebugMediaShaper.prop("debug.arc.media_cache"));
@@ -1067,15 +1081,10 @@ public class Media3SourceFactory {
         // cache key (Media3PlayerCache) already keeps such segments apart - this routing makes
         // that belt-and-braces, and spares the LRU cache segments that would never be re-watched.
         // Static VOD keeps the cached tier.
-        DataSource.Factory chunkDataSourceFactory;
-        if (gate == null) {
-            chunkDataSourceFactory = parser.wasDynamic() ? mHttpDataSourceFactory : mCachedDataSourceFactory;
-        } else {
-            // The gate goes on the HTTP side of the cache: only a network answer says whether
-            // googlevideo serves this answer yet, a cache hit never waits and never counts.
-            DataSource.Factory gated = gate.wrap(mHttpDataSourceFactory);
-            chunkDataSourceFactory = parser.wasDynamic() ? gated : cachedOver(gated);
-        }
+        DataSource.Factory http = parser.wasDynamic() ? mHttpDataSourceFactory : mVodDashHttpFactory;
+        // The gate goes on the HTTP side of the cache. A cache hit never waits or counts.
+        if (gate != null) http = gate.wrap(http);
+        DataSource.Factory chunkDataSourceFactory = parser.wasDynamic() ? http : cachedOver(http);
 
         return new DashMediaSource.Factory(
                         new DefaultDashChunkSource.Factory(chunkDataSourceFactory),

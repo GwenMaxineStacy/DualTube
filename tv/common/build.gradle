@@ -2,6 +2,8 @@ apply from: gradle.ext.sharedModulesConstants
 apply plugin: 'kotlin-android'
 apply plugin: 'com.android.library'
 apply from: new File(rootProject.file(findProperty('subtitleCoreDir') ?: '../core'), 'core.gradle')
+android.sourceSets.main.java.srcDir(rootProject.file('../media-routing/src/main/java'))
+android.sourceSets.test.java.srcDir(rootProject.file('../media-routing/src/test/java'))
 
 android {
     // FIX: Default interface methods are only supported starting with Android N (--min-api 24)
