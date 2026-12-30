@@ -133,6 +133,10 @@ cd DualTube
 
 ## 致谢与许可
 
+包含 AISubtitleCore 的电视端和触屏端组合应用按 **AGPL-3.0-only** 分发。
+J2V8 的有限例外不允许闭源分发字幕核心或受该许可覆盖的组合应用。
+详见[许可、上游声明与 APK 源码提供要求](LICENSES.md)。
+
 - [电视端](tv/README.md) 源自 [SmartTube](https://github.com/yuliskov/SmartTube)，保留[电视许可](tv/LICENSE)。
 - [触屏端](mobile/README.md) 源自 [NewTube](https://github.com/aleixrodriala/newtube)，保留[触屏许可](mobile/LICENSE)和[第三方声明](mobile/THIRD_PARTY_NOTICES.md)。
 - [共用字幕模块](https://github.com/GwenMaxineStacy/AISubtitleCore) 参考 Read Frog 的字幕行为，使用独立的 Android 实现。
